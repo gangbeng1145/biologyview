@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>更新内容 · Catalogue of Life</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: #04170e;
+    color: #d8ffe8;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body { min-height: 100vh; position: relative; overflow-x: hidden; opacity: 1 !important; }
+  body::before, body::after {
+    content: ""; position: fixed; border-radius: 50%;
+    pointer-events: none; filter: blur(90px); opacity: .5; z-index: 0;
+  }
+  body::before {
+    width: 600px; height: 600px;
+    background: radial-gradient(circle, rgba(30, 160, 100, .5), transparent 70%);
+    top: -220px; left: -160px;
+  }
+  body::after {
+    width: 500px; height: 500px;
+    background: radial-gradient(circle, rgba(16, 110, 140, .35), transparent 70%);
+    bottom: -200px; right: -140px;
+  }
+
+  .bar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 24px;
+    background: rgba(4, 23, 14, .88);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(80, 200, 140, .16);
+  }
+  .bar img { width: 34px; height: 34px; border-radius: 9px; display: block; }
+  .bar .name { font-size: 16px; font-weight: 650; letter-spacing: .2px; }
+  .bar .spacer { flex: 1; }
+  .bar a, .bar button {
+    font: inherit; font-size: 13.5px;
+    padding: 8px 16px; border-radius: 9px;
+    border: 1px solid rgba(90, 210, 150, .30);
+    background: rgba(20, 60, 40, .55);
+    color: #c6f5dc; cursor: pointer; text-decoration: none;
+    transition: background .18s, border-color .18s, transform .12s;
+  }
+  .bar a:hover, .bar button:hover { background: rgba(30, 90, 60, .8); border-color: rgba(110, 240, 170, .55); }
+  .bar a:active, .bar button:active { transform: scale(.97); }
+  .bar .primary {
+    background: linear-gradient(180deg, #3fe08c, #23b26a);
+    color: #04170e; border-color: transparent; font-weight: 650;
+  }
+
+  main { position: relative; z-index: 1; max-width: 880px; margin: 0 auto; padding: 40px 24px 24px; }
+
+  .page-title { font-size: 30px; font-weight: 700; margin: 0 0 6px; letter-spacing: .4px; }
+  .page-sub { font-size: 14px; color: #86b7a1; margin: 0 0 34px; line-height: 1.7; }
+
+  .latest {
+    border: 1px solid rgba(80, 220, 150, .34);
+    border-radius: 16px;
+    background: linear-gradient(160deg, rgba(20, 70, 46, .55), rgba(8, 32, 22, .55));
+    padding: 22px 24px 20px;
+    margin-bottom: 40px;
+    box-shadow: 0 10px 34px rgba(0, 0, 0, .22);
+  }
+  .latest .tag {
+    display: inline-block; font-size: 11.5px; letter-spacing: .5px;
+    padding: 3px 9px; border-radius: 999px;
+    background: rgba(60, 220, 140, .18); color: #6df0ad;
+    border: 1px solid rgba(80, 230, 155, .35);
+    margin-bottom: 12px;
+  }
+  .latest h2 { font-size: 20px; margin: 0 0 6px; }
+  .latest .when { font-size: 12.5px; color: #7fb69b; margin-bottom: 14px; }
+
+  .ver { margin-bottom: 34px; }
+  .ver-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+  .ver-no {
+    font-size: 13px; font-weight: 700; letter-spacing: .5px;
+    color: #0a2b1c; background: linear-gradient(180deg, #7bf0b4, #3fd089);
+    padding: 2px 9px; border-radius: 7px;
+  }
+  .ver-head h3 { font-size: 17px; margin: 0; }
+  .ver-date { font-size: 12.5px; color: #7fb69b; }
+  .ver-why {
+    font-size: 13.5px; color: #9fd6ba; line-height: 1.75;
+    margin: 8px 0 10px; padding-left: 11px;
+    border-left: 2px solid rgba(80, 210, 145, .34);
+  }
+  .ver ul { margin: 0; padding-left: 20px; }
+  .ver li { font-size: 13.5px; line-height: 1.85; color: #cfeee0; }
+  .ver li b { color: #7bf0b4; font-weight: 600; }
+
+  @media (max-width: 640px) {
+    main { padding: 26px 16px 16px; }
+    .page-title { font-size: 23px; }
+    .latest { padding: 18px 16px; }
+    .site-foot { padding: 22px 16px 34px; }
+    .foot-row { font-size: 12.5px; }
+    .bar { padding: 11px 14px; gap: 8px; }
+    .bar .name { font-size: 14.5px; }
+    .bar a, .bar button { padding: 7px 11px; font-size: 12.5px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <img src="/static/brand.png" alt="">
+  <div class="name">更新内容</div>
+  <div class="spacer"></div>
+  <a href="/">返回首页</a>
+  <a class="primary" href="/app">进入网站</a>
+</div>
+
+<main>
+  <h1 class="page-title">更新内容</h1>
+  <p class="page-sub">按时间倒序。每条都写清「改了什么」和「为什么改」——大部分改动来自实际使用中踩到的坑。</p>
+
+  <section class="latest">
+    <div class="tag">最新</div>
+    <h2>v1.6 · 中文搜索、星图翻页与分布、手机端</h2>
+    <div class="when">2026-12-04</div>
+    <ul>
+      <li><b>搜索栏「中→英」开关</b>：开着翻译时，中文输入先翻成英文（狮子→Lion、猫科→Felidae）再检索，界面上仍显示你写的中文。</li>
+      <li><b>星图三种模式都能翻页</b>：原来只有「自动」能翻；「属」「科」被写死在第 1 页。</li>
+      <li><b>科模式改为按种轮转分页</b>：以前按「属」分页，15 个属只出 60 个种，其余 965 个种根本看不到。</li>
+      <li><b>星图分布改为平面 360° 铺开</b>：属和种不再挤在一条线上。</li>
+      <li><b>不等翻译完成先出图</b>：星图立即渲染，名字翻译好再原地刷新。</li>
+      <li><b>手机端修复</b>：星图头部不再压住节点、打开星图自动收起详情抽屉、搜索栏窄屏换行、双指缩放可用。</li>
+    </ul>
+  </section>
+
+  <article class="ver">
+    <div class="ver-head">
+      <span class="ver-no">v1.5</span>
+      <h3>首页、品牌与引导</h3>
+      <span class="ver-date">2026-12-03</span>
+    </div>
+    <p class="ver-why">原先打开就是查询界面，第一次来的人不知道能做什么。加一页说明，顺便把「淡绿打底 → 内容浮现 → 线性归位」的入场做成统一的视觉语言。</p>
+    <ul>
+      <li>新增首页：数据概览、核心功能、技术栈、数据来源。</li>
+      <li>入场动画：淡绿铺满 → 标志浮现 → 卡片滑入 → 线性归位。</li>
+      <li>替换品牌图标，统一顶栏与 favicon。</li>
+    </ul>
+  </article>
+
+  <article class="ver">
+    <div class="ver-head">
+      <span class="ver-no">v1.4</span>
+      <h3>星图三态与交互打磨</h3>
+      <span class="ver-date">2026-12-02</span>
+    </div>
+    <p class="ver-why">「近亲查看」原本只能在属里看，但很多人想知道「这一科长什么样」。交给用户自己切，比猜测意图更靠谱。</p>
+    <ul>
+      <li>星图增加「自动 / 属 / 科」三态切换。</li>
+      <li>鼠标拖拽旋转、滚轮缩放、点击节点高亮。</li>
+      <li>全局按钮加点击水波纹，深色区域用亮一档的绿色。</li>
+    </ul>
+  </article>
+
+  <article class="ver">
+    <div class="ver-head">
+      <span class="ver-no">v1.3</span>
+      <h3>翻译质量与 AI 流式输出</h3>
+      <span class="ver-date">2026-12-01</span>
+    </div>
+    <p class="ver-why">早期译名会混着拉丁字母（比如只翻了半个词），一眼就看出是机器翻的；AI 介绍要等十几秒才出字，体感像卡死。</p>
+    <ul>
+      <li>译名必须纯中文：含拉丁字母的条目重新翻译。</li>
+      <li>阶元后缀强制「界门纲目科属」，亚种单独区分。</li>
+      <li>列表改为学名一行、中文一行，不再挤在一起。</li>
+      <li>AI 介绍改流式输出，首字 1 秒内出现。</li>
+    </ul>
+  </article>
+
+  <article class="ver">
+    <div class="ver-head">
+      <span class="ver-no">v1.2</span>
+      <h3>实时翻译与服务端缓存</h3>
+      <span class="ver-date">2026-11-27</span>
+    </div>
+    <p class="ver-why">拉丁学名对多数人没有意义。翻译一遍要调一次接口，如果每个访客都重跑，既慢又费钱——所以第一次翻完就落盘。</p>
+    <ul>
+      <li>接入实时翻译，列表与详情同步显示中文名。</li>
+      <li>译名写入服务器端缓存文件，后续访问直接命中，不重复计费。</li>
+      <li>提供两个翻译通道（免费慢速 / 官方快速），可切换。</li>
+    </ul>
+  </article>
+
+  <article class="ver">
+    <div class="ver-head">
+      <span class="ver-no">v1.1</span>
+      <h3>近亲星图</h3>
+      <span class="ver-date">2026-11-24</span>
+    </div>
+    <p class="ver-why">列表只能告诉你「有哪些」，看不出「谁离谁近」。三维星图能把同属物种的空间关系一次铺开。</p>
+    <ul>
+      <li>详情页新增「近亲查看」，同属物种铺成三维星图。</li>
+      <li>纯 Canvas 2D 手写旋转矩阵与透视投影，无第三方依赖。</li>
+      <li>节点间距自动推开，重叠的标签直接隐藏而不是糊成一团。</li>
+    </ul>
+  </article>
+
+  <article class="ver">
+    <div class="ver-head">
+      <span class="ver-no">v1.0</span>
+      <h3>首版上线</h3>
+      <span class="ver-date">2026-11-22</span>
+    </div>
+    <p class="ver-why">目标很朴素：不用翻墙、不用注册、不用等加载，输入名字就能找到物种。</p>
+    <ul>
+      <li>界 → 门 → 纲 → 目 → 科 → 属 → 种，逐级下钻。</li>
+      <li>模糊搜索：学名、英文名、中文名，片段匹配即可。</li>
+      <li>详情卡：学名、命名人、完整分类路径、记录编号、俗名。</li>
+      <li>本地 SQLite 索引，查询毫秒级。</li>
+    </ul>
+  </article>
+
+  <article class="ver">
+    <div class="ver-head">
+      <span class="ver-no">v0.1</span>
+      <h3>建索引</h3>
+      <span class="ver-date">2026-11-20</span>
+    </div>
+    <p class="ver-why">原始数据是 1.28 GB 的 COLDP 压缩包、850 万行，直接查会慢到不可用。先落成单文件 SQLite，再用递归 CTE 算路径。</p>
+    <ul>
+      <li>解析 Catalogue of Life 2026-10 XR（COLDP）。</li>
+      <li>生成 660 万个分类单元的本地索引。</li>
+      <li>预建俗名映射表，搜索从 30 秒降到 1 秒内。</li>
+    </ul>
+  </article>
+</main>
+
+<footer class="site-foot">
+  <details class="mit">
+    <summary>MIT 许可证（点击展开全文）</summary>
+    <div class="mit-body">
+      <p class="mit-note">本站代码采用 MIT 许可证：可以自由使用、修改、分发，甚至商用，只需保留版权声明与许可声明。分类数据本身的许可以 Catalogue of Life 的条款为准。</p>
+<pre>MIT License
+
+Copyright (c) 2026 Catalogue of Life 在线查询站
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+    </div>
+  </details>
+
+  <p class="foot-mini"><b>公益性</b>本站为非商业公益项目，不收费、不投放广告、不收集个人数据；分类数据来自 <a href="https://www.catalogueoflife.org/" target="_blank" rel="noopener">Catalogue of Life</a>，遵循其开放许可免费开放。</p>
+  <p class="foot-mini"><b>AI 制作</b>由 AI 编写与维护，真人（秋清允）负责测试与发布；数据准确性以 Catalogue of Life 原始记录为准，译名与 AI 介绍仅为辅助信息。</p>
+
+  <p class="site-foot-links">
+    <a href="/">首页</a>
+    <span>·</span>
+    <a href="/app">查询系统</a>
+    <span>·</span>
+    <a href="/changelog">更新内容</a>
+    <span>·</span>
+    <a href="https://github.com/gangbeng1145/biologyview" target="_blank" rel="noopener" class="gh-link">GitHub 开源 ↗</a>
+  </p>
+</footer>
+
+</body>
+</html>

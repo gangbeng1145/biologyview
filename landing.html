@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catalogue of Life · 在线生物分类查询</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100%;
+    background: #04170e;
+    color: #d8ffe8;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    display: block;
+    min-height: 100vh;
+    padding: 0;
+    position: relative;
+    overflow-x: hidden;
+  }
+
+  /* 背景光斑 */
+  body::before,
+  body::after {
+    content: "";
+    position: fixed;
+    border-radius: 50%;
+    pointer-events: none;
+    filter: blur(90px);
+    opacity: .55;
+    z-index: 0;
+  }
+  body::before {
+    width: 620px; height: 620px;
+    background: radial-gradient(circle, rgba(30, 160, 100, .55), transparent 70%);
+    top: -220px; left: -160px;
+  }
+  body::after {
+    width: 520px; height: 520px;
+    background: radial-gradient(circle, rgba(16, 110, 140, .38), transparent 70%);
+    bottom: -200px; right: -140px;
+  }
+
+  /* ---------- 淡绿打底 ---------- */
+  .intro-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at 50% 42%, #eafff3 0%, #c9f2da 38%, #9be3bb 68%, #63c78f 100%);
+    opacity: 0;
+    transform: scale(1.18);
+    transition: opacity .5s ease, transform .9s cubic-bezier(.2, .8, .3, 1);
+  }
+  .intro-bg.on { opacity: 1; transform: scale(1); }
+  .intro-bg.off { opacity: 0; transform: scale(1.06); transition: opacity .7s ease, transform .7s ease; }
+
+  .wrap {
+    position: relative;
+    z-index: 1;
+    width: 100%;
+    max-width: 760px;
+    text-align: center;
+    transition: transform .95s cubic-bezier(.4, 0, .2, 1);
+  }
+
+  /* 品牌区：先在屏幕中央浮现，再回到原位 */
+  .hero {
+    transition: transform 1s cubic-bezier(.4, 0, .2, 1);
+    will-change: transform;
+  }
+
+  /* 品牌区三件套：依次浮现 */
+  .hero-item {
+    opacity: 0;
+    transform: translateY(16px) scale(.96);
+    transition: opacity .7s ease, transform .8s cubic-bezier(.34, 1.35, .64, 1);
+    will-change: opacity, transform;
+  }
+  .hero-item.in {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+  .brand img {
+    width: 56px; height: 56px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .1);
+    padding: 3px;
+    object-fit: contain;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 30px;
+    font-weight: 680;
+    letter-spacing: 1.2px;
+    color: #eafff3;
+  }
+  .tagline {
+    margin: 0 0 34px;
+    font-size: 14.5px;
+    color: #7fc9a2;
+    letter-spacing: 2px;
+  }
+
+  .card {
+    background: linear-gradient(165deg, rgba(12, 42, 27, .86), rgba(6, 24, 15, .92));
+    border: 1px solid rgba(90, 220, 150, .18);
+    border-radius: 20px;
+    padding: 36px 32px 30px;
+    box-shadow: 0 26px 70px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 255, 255, .05);
+    backdrop-filter: blur(8px);
+  }
+
+  .metrics {
+    display: flex;
+    justify-content: center;
+    gap: 34px;
+    flex-wrap: wrap;
+    padding-bottom: 26px;
+    border-bottom: 1px solid rgba(90, 220, 150, .12);
+    margin-bottom: 26px;
+  }
+  .metric b {
+    display: block;
+    font-size: 26px;
+    font-weight: 700;
+    color: #b6ffd4;
+    letter-spacing: .5px;
+    text-shadow: 0 0 18px rgba(70, 255, 150, .35);
+  }
+  .metric span {
+    font-size: 12px;
+    color: #6fbf90;
+    letter-spacing: 1px;
+  }
+
+  .desc {
+    margin: 0 0 26px;
+    font-size: 15px;
+    line-height: 1.9;
+    color: #a9d6bf;
+    text-align: center;
+  }
+  .desc em {
+    font-style: normal;
+    color: #c9f5dc;
+  }
+
+  .feats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 30px;
+    text-align: left;
+  }
+  .feat {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 11px 13px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, .035);
+    border: 1px solid rgba(90, 220, 150, .1);
+  }
+  .feat .ico { font-size: 16px; line-height: 1.3; flex: none; }
+  .feat .txt { font-size: 13px; line-height: 1.55; color: #9ccbb2; }
+  .feat .txt b { color: #c9f5dc; font-weight: 600; }
+
+  .enter {
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 15px 52px;
+    border: 0;
+    border-radius: 13px;
+    background: linear-gradient(135deg, #2fa869, #4fe08c);
+    color: #04150c;
+    font-size: 16.5px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    cursor: pointer;
+    box-shadow: 0 10px 34px rgba(50, 220, 130, .3), 0 0 0 1px rgba(120, 255, 180, .3);
+    transition: transform .18s ease, box-shadow .25s ease, filter .2s;
+  }
+  .enter:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.06);
+    box-shadow: 0 16px 44px rgba(50, 220, 130, .45), 0 0 0 1px rgba(150, 255, 200, .5);
+  }
+  .enter:active { transform: translateY(0) scale(.985); }
+  .enter .arrow { transition: transform .2s ease; }
+  .enter:hover .arrow { transform: translateX(4px); }
+
+  /* 次要入口：更新内容 */
+  .enter-secondary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 11px 26px;
+    border-radius: 11px;
+    border: 1px solid rgba(90, 210, 150, .34);
+    background: rgba(16, 52, 35, .5);
+    color: #a8eccb;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    letter-spacing: .3px;
+    transition: background .18s, border-color .18s, transform .14s, color .18s;
+  }
+  .enter-secondary:hover {
+    background: rgba(26, 78, 52, .72);
+    border-color: rgba(110, 240, 170, .6);
+    color: #d6ffe9;
+    transform: translateY(-1px);
+  }
+  .enter-secondary:active { transform: translateY(0) scale(.985); }
+  .enter-secondary .ico2 { font-size: 13px; color: #6df0ad; }
+  .enter-secondary .arrow { transition: transform .2s ease; }
+  .enter-secondary:hover .arrow { transform: translateX(3px); }
+
+  .foot {
+    margin-top: 34px;
+    font-size: 12px;
+    color: #4d8a68;
+    letter-spacing: .5px;
+    line-height: 1.8;
+  }
+
+  /* ---------- 依次显现 + 线性归位 ---------- */
+  .rv {
+    opacity: 0;
+    transform: translateY(40px) scale(.955);
+    transition: opacity .7s ease, transform .72s cubic-bezier(.34, 1.4, .64, 1);
+  }
+  .rv.in {
+    opacity: 1;
+    transform: translateY(40px) scale(1);
+  }
+  .rv.up {
+    transform: translateY(0) scale(1);
+    transition: transform 1.25s linear;   /* 严格线性归位 */
+  }
+
+  /* ---------- 第一屏 ---------- */
+  .screen {
+    position: relative;
+    z-index: 1;
+    min-height: min(100vh, 1080px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 48px 20px 46px;
+  }
+  .scroll-hint {
+    position: absolute;
+    bottom: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 11.5px;
+    color: #4d8a68;
+    letter-spacing: 2px;
+    animation: bob 2.4s ease-in-out infinite;
+  }
+  @keyframes bob {
+    0%, 100% { transform: translate(-50%, 0); }
+    50% { transform: translate(-50%, 7px); }
+  }
+
+  /* ---------- 介绍区 ---------- */
+  .doc {
+    position: relative;
+    z-index: 1;
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 10px 24px 90px;
+  }
+  .doc-h {
+    margin: 56px 0 16px;
+    font-size: 22px;
+    font-weight: 650;
+    color: #b6ffd4;
+    letter-spacing: .5px;
+  }
+  .doc-h::before {
+    content: "";
+    display: inline-block;
+    width: 4px;
+    height: 18px;
+    background: linear-gradient(#4fe08c, #2fa869);
+    border-radius: 2px;
+    margin-right: 10px;
+    vertical-align: -2px;
+  }
+  .doc-p {
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 1.95;
+    color: #9ccbb2;
+  }
+
+  .doc-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 18px;
+  }
+  .doc-cell {
+    padding: 16px 18px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, .035);
+    border: 1px solid rgba(90, 220, 150, .12);
+  }
+  .doc-cell b {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 14px;
+    color: #c9f5dc;
+  }
+  .doc-cell p {
+    margin: 0;
+    font-size: 13px;
+    line-height: 1.75;
+    color: #8fbfa5;
+  }
+
+  .doc-feat {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 22px;
+    align-items: center;
+    margin: 22px 0;
+    padding: 16px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, .028);
+    border: 1px solid rgba(90, 220, 150, .1);
+  }
+  .doc-feat img {
+    width: 100%;
+    border-radius: 9px;
+    border: 1px solid rgba(90, 220, 150, .18);
+    display: block;
+  }
+  .doc-feat-txt h3 {
+    margin: 0 0 8px;
+    font-size: 16px;
+    color: #c9f5dc;
+  }
+  .doc-feat-txt p {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.8;
+    color: #8fbfa5;
+  }
+
+  .stack {
+    margin-top: 16px;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid rgba(90, 220, 150, .12);
+  }
+  .stack-row {
+    display: flex;
+    gap: 16px;
+    padding: 12px 16px;
+    font-size: 13.5px;
+    border-bottom: 1px solid rgba(90, 220, 150, .08);
+  }
+  .stack-row:last-child { border-bottom: 0; }
+  .stack-row:nth-child(odd) { background: rgba(255, 255, 255, .022); }
+  .stack-row .k {
+    flex: none;
+    width: 84px;
+    color: #4fe08c;
+    font-weight: 600;
+  }
+  .stack-row .v {
+    color: #9ccbb2;
+    line-height: 1.7;
+  }
+
+  @media (max-width: 860px) {
+    .doc-grid { grid-template-columns: 1fr; }
+    .doc-feat { grid-template-columns: 1fr; gap: 14px; }
+    .stack-row { flex-direction: column; gap: 4px; }
+    .stack-row .k { width: auto; }
+  }
+
+  @media (max-width: 620px) {
+    .brand h1 { font-size: 23px; }
+    .card { padding: 26px 18px 22px; }
+    .metrics { gap: 20px; }
+    .metric b { font-size: 21px; }
+    .feats { grid-template-columns: 1fr; }
+    .enter { width: 100%; justify-content: center; padding: 15px 20px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="intro-bg" id="introBg"></div>
+
+<div class="screen">
+
+<div class="wrap">
+  <div class="hero" id="hero">
+    <div class="brand">
+      <img src="/static/brand.png" alt="logo" class="hero-item" id="hLogo">
+      <h1 class="hero-item" id="hTitle">Catalogue of Life</h1>
+    </div>
+    <p class="tagline hero-item" id="hTag">在 线 生 物 分 类 查 询 系 统</p>
+  </div>
+
+  <div class="card rv" id="rvCard">
+    <div class="metrics">
+      <div class="metric"><b>24</b><span>个界</span></div>
+      <div class="metric"><b>660 万</b><span>分类单元</span></div>
+      <div class="metric"><b>850 万</b><span>条记录</span></div>
+      <div class="metric"><b>205 万</b><span>条俗名</span></div>
+    </div>
+
+    <p class="desc">
+      收录地球上已被记录的生物类群，从<em>界</em>一路展开到<em>种</em>。<br>
+      可以逐级点击浏览，也可以直接输入<em>学名</em>、<em>英文名</em>或<em>中文名</em>搜索。
+    </p>
+
+    <div class="feats">
+      <div class="feat">
+        <span class="ico">🌿</span>
+        <span class="txt"><b>层级浏览</b><br>界 → 门 → 纲 → 目 → 科 → 属 → 种，逐级展开</span>
+      </div>
+      <div class="feat">
+        <span class="ico">🔍</span>
+        <span class="txt"><b>模糊搜索</b><br>学名 / 英文名 / 中文名，片段匹配即可</span>
+      </div>
+      <div class="feat">
+        <span class="ico">✨</span>
+        <span class="txt"><b>AI 介绍</b><br>大模型即时生成物种简介，流式输出</span>
+      </div>
+      <div class="feat">
+        <span class="ico">✧</span>
+        <span class="txt"><b>近亲星图</b><br>同属物种铺成三维星图，可旋转探索</span>
+      </div>
+      <div class="feat">
+        <span class="ico">中</span>
+        <span class="txt"><b>实时翻译</b><br>拉丁学名一键转中文，带正确阶元后缀</span>
+      </div>
+      <div class="feat">
+        <span class="ico">⚡</span>
+        <span class="txt"><b>本地索引</b><br>索引内嵌，查询毫秒级响应</span>
+      </div>
+    </div>
+
+    <button type="button" class="enter" id="enterBtn">
+      进入网站 <span class="arrow">→</span>
+    </button>
+
+    <a class="enter-secondary" id="logBtn" href="/changelog">
+      <span class="ico2">✦</span> 更新内容 <span class="arrow">→</span>
+    </a>
+  </div>
+
+  <p class="foot rv" id="rvFoot">
+    数据来源：Catalogue of Life（COLDP 数据集 2026-10 XR）<br>
+    本页面为本地部署，无需联网即可查询
+  </p>
+</div>
+
+<div class="scroll-hint">向下滚动，了解更多 ↓</div>
+
+</div><!-- /screen -->
+
+<section class="doc">
+
+  <h2 class="doc-h">这是什么</h2>
+  <p class="doc-p">
+    Catalogue of Life 是国际合作的生物分类名录，汇总了地球上所有已被描述、且经过分类学家整理接受的物种。
+    本项目把它做成一个<strong>完全本地化</strong>的查询工具：不用翻英文网站、不用记拉丁文、不用等接口返回，
+    打开就能从「界」一路点到「种」，或者直接搜一个你只知道中文名的生物。
+  </p>
+
+  <div class="doc-grid">
+    <div class="doc-cell">
+      <b>面向谁</b>
+      <p>查物种分类地位的科研人员、做课业的学生、写稿时需要一个可信学名的编辑，以及单纯想搞清「这到底是什么」的自然爱好者。</p>
+    </div>
+    <div class="doc-cell">
+      <b>解决什么</b>
+      <p>层级太深找不到路？逐级点。看不懂拉丁名？一键翻中文。不知道它是什么？AI 一句话讲清。想看它有哪些亲戚？三维星图。</p>
+    </div>
+    <div class="doc-cell">
+      <b>依赖什么</b>
+      <p>一台装了 Python 3.8 的 Windows 机器，一个端口。不需要 Node、不需要数据库服务、不需要 pip 装任何包，断网也能查。</p>
+    </div>
+  </div>
+
+  <h2 class="doc-h">核心功能</h2>
+
+  <div class="doc-feat">
+    <img src="/static/shots/browse.png" alt="层级浏览与实时翻译">
+    <div class="doc-feat-txt">
+      <h3>逐级浏览 · 中英并列</h3>
+      <p>界 → 门 → 纲 → 目 → 科 → 属 → 种，每一层都可以分页、也可以在当前层再过滤。
+        开启实时翻译后，每一条都是「学名一行、中文一行」——界门纲目科属会严格带上对应的阶元后缀，
+        不会把「脊索动物门」简写成「脊索动物」。</p>
+    </div>
+  </div>
+
+  <div class="doc-feat">
+    <img src="/static/shots/detail.png" alt="详情卡片">
+    <div class="doc-feat-txt">
+      <h3>详情卡片 · 一站式信息</h3>
+      <p>学名、命名人与年份、完整分类路径（每一级可点跳转）、记录编号、多语言俗名。
+        卡片上还有两个动作入口：<b>AI 介绍</b>用大模型流式生成简介，<b>近亲查看</b>把同属物种铺成三维星图。</p>
+    </div>
+  </div>
+
+  <div class="doc-feat">
+    <img src="/static/shots/star.png" alt="近亲三维星图">
+    <div class="doc-feat-txt">
+      <h3>近亲星图 · 三维探索</h3>
+      <p>属在球心，属内物种按 Fibonacci 球面均匀铺开，用浅绿线段相连。
+        鼠标拖动旋转（带惯性）、滚轮缩放、点击节点高亮；支持「自动 / 属 / 科」三态切换，
+        属内只有一个物种时会自动向上翻到科，展示同科的兄弟属。</p>
+    </div>
+  </div>
+
+  <h2 class="doc-h">技术栈</h2>
+  <div class="stack">
+    <div class="stack-row"><span class="k">后端</span><span class="v">Python 3.8 · 标准库 <code>http.server</code> + <code>sqlite3</code>，零第三方依赖</span></div>
+    <div class="stack-row"><span class="k">索引</span><span class="v">SQLite 单文件 1.2 GB，660 万节点；递归 CTE 回溯完整路径；学名 + 俗名双表联合检索</span></div>
+    <div class="stack-row"><span class="k">前端</span><span class="v">原生 HTML / CSS / JS，无框架、无构建步骤，一个 <code>app.js</code> 走完全部交互</span></div>
+    <div class="stack-row"><span class="k">星图</span><span class="v">Canvas 2D 手写旋转矩阵 + 透视投影，画家算法按深度排序，球面布局避免重叠</span></div>
+    <div class="stack-row"><span class="k">AI 介绍</span><span class="v">后端转发 SSE 流式响应（chunked），首字 1 秒内到达；结果写入内存缓存</span></div>
+    <div class="stack-row"><span class="k">翻译</span><span class="v">双 provider 可选（DeepSeek 官方 / AMD 免费），纯中文校验，结果落盘持久化，翻过的不再调 API</span></div>
+    <div class="stack-row"><span class="k">搜索</span><span class="v">先精确、再前缀、后包含的分级排序；俗名单独建表，避免运行时大表 JOIN</span></div>
+    <div class="stack-row"><span class="k">部署</span><span class="v">Windows 双击启动，监听 8767，内网直接访问，无需外网</span></div>
+  </div>
+
+  <h2 class="doc-h">数据</h2>
+  <p class="doc-p">
+    Catalogue of Life 2026-10 XR（COLDP 格式）：原始数据 5.3 GB、850 万条记录，
+    构建出的索引包含 660 万个分类单元、24 个界、205 万条多语言俗名。
+    全部压缩为单个 SQLite 文件，随包分发，开箱即用。
+  </p>
+
+</section>
+
+<footer class="site-foot">
+  <details class="mit">
+    <summary>MIT 许可证（点击展开全文）</summary>
+    <div class="mit-body">
+      <p class="mit-note">本站代码采用 MIT 许可证：可以自由使用、修改、分发，甚至商用，只需保留版权声明与许可声明。分类数据本身的许可以 Catalogue of Life 的条款为准。</p>
+<pre>MIT License
+
+Copyright (c) 2026 Catalogue of Life 在线查询站
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+    </div>
+  </details>
+
+  <p class="foot-mini"><b>公益性</b>本站为非商业公益项目，不收费、不投放广告、不收集个人数据；分类数据来自 <a href="https://www.catalogueoflife.org/" target="_blank" rel="noopener">Catalogue of Life</a>，遵循其开放许可免费开放。</p>
+  <p class="foot-mini"><b>AI 制作</b>由 AI 编写与维护，真人（秋清允）负责测试与发布；数据准确性以 Catalogue of Life 原始记录为准，译名与 AI 介绍仅为辅助信息。</p>
+
+  <p class="site-foot-links">
+    <a href="/">首页</a>
+    <span>·</span>
+    <a href="/app">查询系统</a>
+    <span>·</span>
+    <a href="/changelog">更新内容</a>
+    <span>·</span>
+    <a href="https://github.com/gangbeng1145/biologyview" target="_blank" rel="noopener" class="gh-link">GitHub 开源 ↗</a>
+  </p>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  var bg = document.getElementById("introBg");
+
+  function q(sel) { return document.querySelector(sel); }
+
+  /* ---------- 进入网站：同窗口 ---------- */
+  function go() {
+    try { localStorage.setItem("col_intro_done", "1"); } catch (e) {}
+    location.href = "/app" + (location.search || "") + (location.hash || "");
+  }
+
+  /* ---------- 入场时间线 ---------- */
+  function addIn(id) {
+    var el = document.getElementById(id);
+    if (el) el.classList.add("in");
+  }
+
+  function centerOffset(el) {
+    var r = el.getBoundingClientRect();
+    var dy = window.innerHeight / 2 - (r.top + r.height / 2);
+    // 保险：偏移过大时收敛，避免元素飞出屏幕
+    if (dy > 420) dy = 420;
+    if (dy < -420) dy = -420;
+    return { x: 0, y: dy };
+  }
+
+  function playIntro() {
+    var hero = document.getElementById("hero");
+    var wrap = document.querySelector(".wrap");
+    if (!hero) return;
+
+    // 1. 品牌区先搬到屏幕正中央（视觉上，布局仍占原位）
+    var off = centerOffset(hero);
+    hero.style.transform = "translate(" + off.x + "px," + off.y + "px)";
+
+    // 2. 淡绿打底 → 退去
+    setTimeout(function () { bg.classList.add("on"); }, 80);
+    setTimeout(function () { bg.classList.add("off"); }, 1000);
+
+    // 3. 品牌区三件套依次浮现（logo → 标题 → 副标题）
+    setTimeout(function () { addIn("hLogo"); }, 1150);
+    setTimeout(function () { addIn("hTitle"); }, 1420);
+    setTimeout(function () { addIn("hTag"); }, 1690);
+
+    // 4. 停稳后，整块回到它在页面顶部的位置
+    setTimeout(function () {
+      hero.style.transform = "translateY(0px)";
+    }, 2950);
+
+    // 5. 首页内容浮现
+    setTimeout(function () { addIn("rvCard"); }, 3150);
+    setTimeout(function () { addIn("rvFoot"); }, 3480);
+
+    // 6. 整体轻微上调，收尾
+    setTimeout(function () {
+      wrap.style.transform = "translateY(-18px)";
+    }, 4150);
+  }
+
+  /* 静态模式：?noanim=1 直接呈现最终布局 */
+  function staticMode() {
+    var hero = document.getElementById("hero");
+    if (hero) {
+      hero.style.transition = "none";
+      hero.style.transform = "none";
+    }
+    var items = document.querySelectorAll(".hero-item");
+    for (var j = 0; j < items.length; j++) {
+      items[j].style.transition = "none";
+      items[j].classList.add("in");
+    }
+    var els = document.querySelectorAll(".rv");
+    for (var i = 0; i < els.length; i++) {
+      els[i].style.transition = "none";
+      els[i].classList.add("in", "up");
+    }
+    bg.classList.add("off");
+  }
+
+  /* ---------- 按钮水波纹 ---------- */
+  var btn = document.getElementById("enterBtn");
+
+  btn.addEventListener("pointerdown", function (e) {
+    var r = btn.getBoundingClientRect();
+    var size = Math.max(r.width, r.height) * 1.15;
+    var s = document.createElement("span");
+    s.className = "ripple";
+    s.style.width = s.style.height = size + "px";
+    s.style.left = (e.clientX - r.left - size / 2) + "px";
+    s.style.top = (e.clientY - r.top - size / 2) + "px";
+    s.style.background = "rgba(4, 40, 22, .35)";
+    btn.appendChild(s);
+    setTimeout(function () { if (s.parentNode) s.parentNode.removeChild(s); }, 3200);
+  });
+
+  btn.addEventListener("click", go);
+
+  /* ---------- 分享链接直接进主界面 ---------- */
+  if (location.hash && location.hash.length > 1) {
+    location.replace("/app" + (location.search || "") + location.hash);
+    return;
+  }
+
+  /* ---------- 启动 ---------- */
+  // style.css 里有全局 body{opacity:0}，必须加 ready 才可见
+  document.body.classList.add("ready");
+
+  var hasNoAnim = false;
+  try {
+    hasNoAnim = new URLSearchParams(location.search).has("noanim");
+  } catch (e) {}
+
+  if (hasNoAnim) {
+    staticMode();
+  } else {
+    playIntro();
+  }
+})();
+</script>
+</body>
+</html>
