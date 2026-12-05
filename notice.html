@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>网址变更通知 · Catalogue of Life</title>
+<style>
+  :root { --bg:#04170e; --fg:#e8f5ee; --dim:#8fb8a4; --green:#3ddc84; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(900px 500px at 50% 0%, #0b3d24 0%, #04170e 60%, #020c06 100%);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+    padding: 24px;
+  }
+  .card {
+    width: 100%; max-width: 560px;
+    background: rgba(10, 40, 26, 0.72);
+    border: 1px solid rgba(90, 220, 150, 0.18);
+    border-radius: 18px;
+    padding: 34px 30px 28px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    text-align: center;
+  }
+  .tag {
+    display: inline-block;
+    font-size: 12px; letter-spacing: 3px;
+    color: var(--green);
+    border: 1px solid rgba(61, 220, 132, 0.4);
+    border-radius: 999px;
+    padding: 4px 12px;
+    margin-bottom: 18px;
+  }
+  h1 { font-size: 24px; margin: 0 0 8px; font-weight: 700; letter-spacing: 0.5px; }
+  .lead { color: var(--dim); font-size: 14px; margin: 0 0 26px; line-height: 1.7; }
+  .row { text-align: left; margin-bottom: 18px; }
+  .label { font-size: 12px; color: var(--dim); margin-bottom: 6px; letter-spacing: 1px; }
+  .old {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 14px; color: #6b8f7d;
+    text-decoration: line-through;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px dashed rgba(140, 180, 160, 0.25);
+    border-radius: 10px; padding: 12px 14px;
+    word-break: break-all;
+  }
+  .new {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 15px; color: #052e19; font-weight: 700;
+    background: linear-gradient(135deg, #4ff29a, #24c274);
+    border-radius: 10px; padding: 13px 14px;
+    word-break: break-all;
+    box-shadow: 0 6px 24px rgba(45, 220, 130, 0.28);
+  }
+  .arrow { text-align: center; color: var(--green); font-size: 20px; margin: 10px 0; }
+  .note {
+    font-size: 13px; color: var(--dim); line-height: 1.85;
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: 10px; padding: 14px 16px; text-align: left;
+    margin: 22px 0 20px;
+  }
+  .note b { color: var(--green); font-weight: 600; }
+  .btn {
+    display: inline-block;
+    background: var(--green); color: #052e19;
+    font-size: 15px; font-weight: 700;
+    padding: 13px 30px; border-radius: 11px;
+    text-decoration: none;
+    box-shadow: 0 8px 28px rgba(45, 220, 130, 0.3);
+  }
+  .count { margin-top: 14px; font-size: 12.5px; color: var(--dim); }
+  .count b { color: var(--green); font-size: 15px; }
+  .foot { margin-top: 24px; font-size: 11.5px; color: #5f8471; opacity: .8; }
+  .foot a { color: #7bd8a8; text-decoration: none; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="tag">NOTICE</div>
+    <h1>网址已简化</h1>
+    <p class="lead">Catalogue of Life 在线生物分类查询系统<br>地址变了，功能没变。</p>
+
+    <div class="row">
+      <div class="label">旧地址（已停用）</div>
+      <div class="old">http://biology.gber.cc.cd:19129/</div>
+    </div>
+
+    <div class="arrow">↓</div>
+
+    <div class="row">
+      <div class="label">新地址</div>
+      <div class="new">https://biology.gber.cc.cd/</div>
+    </div>
+
+    <div class="note">
+      <b>变了什么</b><br>
+      不用再记端口号 <code>:19129</code>；<br>
+      自动启用 <b>HTTPS</b> 加密；<br>
+      其余功能完全一样——层级浏览、模糊搜索、AI 介绍、近亲星图、实时翻译都在。
+    </div>
+
+    <a class="btn" id="go" href="https://biology.gber.cc.cd/">立即前往新站 →</a>
+    <div class="count"><b id="sec">5</b> 秒后自动跳转</div>
+
+    <div class="foot">
+      <a href="https://github.com/gangbeng1145/biologyview" target="_blank" rel="noopener">GitHub 开源</a>
+      · MIT License
+    </div>
+  </div>
+
+<script>
+  (function () {
+    var left = 5, el = document.getElementById("sec");
+    var t = setInterval(function () {
+      left -= 1;
+      if (el) el.textContent = left;
+      if (left <= 0) {
+        clearInterval(t);
+        location.href = "https://biology.gber.cc.cd/";
+      }
+    }, 1000);
+  })();
+</script>
+</body>
+</html>
