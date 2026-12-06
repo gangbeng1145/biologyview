@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Catalogue of Life · 在线分类查询</title>
-<link rel="stylesheet" href="/static/style.css?v=20261204g">
+<link rel="stylesheet" href="/static/style.css?v=20261206a">
 </head>
 <body>
 
@@ -108,6 +108,22 @@
   </aside>
 </main>
 
+<section class="gb" id="gb">
+  <div class="gb-head">
+    <h2>留言板</h2>
+    <p>想说什么都行，不用登录。超过 <b>7 天</b>会自动清理。</p>
+  </div>
+  <form class="gb-form" id="gbForm" autocomplete="off">
+    <input class="gb-name" id="gbName" maxlength="24" placeholder="昵称（可留空）">
+    <textarea class="gb-text" id="gbText" maxlength="500" placeholder="说点什么…（最多 500 字）"></textarea>
+    <div class="gb-row">
+      <span class="gb-tip" id="gbTip"></span>
+      <button type="submit" class="gb-send" id="gbSend">发布</button>
+    </div>
+  </form>
+  <div class="gb-list" id="gbList"></div>
+</section>
+
 <footer class="foot">
   <span>数据来源：Catalogue of Life（COLDP 数据集）</span>
   <span id="builtAt"></span>
@@ -156,6 +172,25 @@ SOFTWARE.</pre>
   </p>
 </footer>
 
-<script src="/static/app.js?v=20261204f"></script>
+<script src="/static/app.js?v=20261206a"></script>
+
+<!-- 新网址提示（可在 app.js 里通过 localStorage 永久关闭） -->
+<div class="newurl-mask" id="newurlMask" hidden>
+  <div class="newurl-card" role="dialog" aria-modal="true" aria-labelledby="newurlTitle">
+    <div class="newurl-badge">NEW ADDRESS</div>
+    <h2 id="newurlTitle">本站新增了一个更好记的地址</h2>
+    <p class="newurl-lead">不用记端口、自动 HTTPS，内容和这里完全一样。</p>
+    <a class="newurl-url" href="https://bl.gber.cc.cd/" target="_blank" rel="noopener">bl.gber.cc.cd</a>
+    <p class="newurl-hint">如果你已经用上面这个新地址打开了本站，<b>直接勾选下面的选项并关闭即可</b>，以后就不再提示。</p>
+    <p class="newurl-note"><b>旧地址不会关停</b>，继续用现在这个地址也可以，两边数据完全一致。</p>
+    <label class="newurl-check">
+      <input type="checkbox" id="newurlNever">
+      <span>不再提示</span>
+    </label>
+    <div class="newurl-actions">
+      <button type="button" class="newurl-ok" id="newurlOk">知道了</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>

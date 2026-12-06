@@ -96,6 +96,8 @@
   .ver ul { margin: 0; padding-left: 20px; }
   .ver li { font-size: 13.5px; line-height: 1.85; color: #cfeee0; }
   .ver li b { color: #7bf0b4; font-weight: 600; }
+  .ver a, .latest a { color: #6df0ad; text-decoration: underline; text-underline-offset: 2px; }
+  .ver a:hover, .latest a:hover { color: #9dffc8; }
 
   @media (max-width: 640px) {
     main { padding: 26px 16px 16px; }
@@ -124,9 +126,77 @@
   <p class="page-sub">按时间倒序。每条都写清「改了什么」和「为什么改」——大部分改动来自实际使用中踩到的坑。</p>
 
   <section class="latest">
-    <div class="tag">最新</div>
-    <h2>v1.6 · 中文搜索、星图翻页与分布、手机端</h2>
-    <div class="when">2026-12-04</div>
+
+    <div class="badge">最新</div>
+    <h2>v2.0 · 对话归档与留言板</h2>
+    <p class="date">2026-12-06</p>
+    <p class="why">这个站是一轮一轮聊出来的。把过程摊开，比只给结果更可信；留言板是给访客一个不用注册也能说话的地方。</p>
+    <ul>
+      <li><b>对话归档</b>：新增 <code>/chat</code>，完整展示开发者的会话（当前 136 轮 / 454 条），最新在上、向上翻更早，可按关键词搜索、可只看「我发的」。</li>
+      <li><b>增量同步</b>：本地 <code>export_chat.py</code> 只上传服务端还没有的消息，服务端已是最新就直接跳过，不重复占空间。</li>
+      <li><b>轮数实时计算</b>：轮数取 assistant 消息的 turn 字段，不写死；不含工具调用与思考过程，只保留你和 Agent 说的话。</li>
+      <li><b>留言板</b>：在网站最下方，不用登录，昵称可留空，最多 500 字，同一 IP 每小时最多 5 条。</li>
+      <li><b>七天自动清理</b>：超过 7 天的留言每天自动删除，不长期存留。</li>
+    </ul>
+</section>
+
+<article class="ver">
+    <div class="ver-head"><span class="ver-no">v1.9</span><h3>新网址与一次性提示</h3><span class="ver-date">2026-12-05</span></div>
+    <p class="ver-why">换域名不是为了好看，是为了让链接能直接发出去；但迁移必须是可选的，所以只提示、不强制。</p>
+    <ul>
+      <li><b>新入口</b>：<code>https://bl.gber.cc.cd/</code> —— 不带端口、自动 HTTPS，内容和旧地址完全一致。</li>
+      <li><b>旧入口保留</b>：<code>http://biology.gber.cc.cd:19129/</code> 不会关停，继续用旧地址也能正常查询，两边同一份数据。</li>
+      <li><b>进入查询系统时弹一次提示</b>：告明新地址可用；勾选「不再提示」再关闭后<b>永久不再出现</b>（记在浏览器本地），不勾选则每次进入都会提示。</li>
+      <li><b>为什么不做强制跳转</b>：新入口经 Cloudflare，大陆访问比旧入口慢一些，强制迁移会让习惯旧地址的人无谓变慢，所以只提示、不强制。</li>
+      <li><b>404 页</b>：随便敲一个不存在的路径，不再返回裸 JSON，而是一页「查无此物」——列出四条可能的原因，附带一条随机生物学冷知识。</li>
+    </ul>
+</article>
+
+
+  <article class="ver">
+    <div class="ver-head">
+      <span class="ver-no">v1.8</span>
+      <h3>访客统计、限速与防 DDoS</h3>
+      <span class="ver-date">2026-12-05</span>
+    </div>
+    <p class="ver-why">站点公开后被人刷过几次，需要看清谁在访问、也要挡住异常流量。</p>
+    <ul>
+      <li><b>访客统计面板</b>：访问 <code>/admin</code>（无需密码）可看总访客数、总访问次数、今日访客与今日访问，
+        以及每个 IP 的访问次数、首次/最后访问时间、最后打开的页面和浏览器 UA。</li>
+      <li><b>单 IP 限速</b>：每分钟最多 60 次页面请求或 240 次任意请求（含静态资源与 API），超限返回 429 并给出重试秒数。</li>
+      <li><b>连接数上限</b>：单 IP 同时保持 16 条连接、全局 400 条，防止少量来源占满线程池。</li>
+      <li><b>反复违规封禁一天</b>：5 分钟内被限速 12 次，升级为封禁该 IP 24 小时；封禁记录写入
+        <code>index/visits.db</code>，服务重启后仍然生效。</li>
+      <li><b>限速提示</b>：页面请求返回带倒计时的提示页，API 请求返回 <code>{"error":"请求过于频繁","retry_after":N}</code>，
+        前端直接显示「约 N 秒后可重试」。</li>
+      <li><b>一键清空</b>：管理页工具栏的红色按钮可清空全部访客记录、今日统计与封禁列表（二次确认，不可撤销）。</li>
+    </ul>
+  </article>
+
+  <article class="ver">
+    <div class="ver-head">
+      <span class="ver-no">v1.7</span>
+      <h3>开源与页脚改版</h3>
+      <span class="ver-date">2026-12-04</span>
+    </div>
+    <p class="ver-why">代码要能被别人看到和复用，页脚也不该把「公益性 / AI 制作」做成抢眼的大块。</p>
+    <ul>
+      <li><b>代码开源</b>：全部源码以 MIT 协议发布在
+        <a href="https://github.com/gangbeng1145/biologyview" target="_blank" rel="noopener">github.com/gangbeng1145/biologyview</a>，
+        不含数据库与原始数据，按 README 三步即可本地跑起来。</li>
+      <li><b>页脚改版</b>：许可证折叠块置顶，公益性说明与「AI 制作 / 真人测试」改为其下的半透明小字，不再抢占视觉重心。</li>
+      <li><b>页脚加开源入口</b>：每个页面底部都能直达 GitHub 仓库。</li>
+      <li><b>修复更新页整页空白</b>：<code>body{opacity:0}</code> 的全局淡入规则在无 JS 的页面上没有触发条件，已在本页覆盖。</li>
+    </ul>
+  </article>
+
+  <article class="ver">
+    <div class="ver-head">
+      <span class="ver-no">v1.6</span>
+      <h3>中文搜索、星图翻页与分布、手机端</h3>
+      <span class="ver-date">2026-12-04</span>
+    </div>
+    <p class="ver-why">三处都是实际使用中暴露的问题：手动模式点了箭头没反应、科模式漏掉绝大部分物种、窄屏上星图标题被挤成竖排。</p>
     <ul>
       <li><b>搜索栏「中→英」开关</b>：开着翻译时，中文输入先翻成英文（狮子→Lion、猫科→Felidae）再检索，界面上仍显示你写的中文。</li>
       <li><b>星图三种模式都能翻页</b>：原来只有「自动」能翻；「属」「科」被写死在第 1 页。</li>
@@ -135,7 +205,7 @@
       <li><b>不等翻译完成先出图</b>：星图立即渲染，名字翻译好再原地刷新。</li>
       <li><b>手机端修复</b>：星图头部不再压住节点、打开星图自动收起详情抽屉、搜索栏窄屏换行、双指缩放可用。</li>
     </ul>
-  </section>
+  </article>
 
   <article class="ver">
     <div class="ver-head">

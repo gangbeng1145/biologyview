@@ -128,7 +128,13 @@
     return fetch(u.toString()).then(function (r) {
       return r.json().catch(function () { return {}; }).then(function (data) {
         if (!r.ok) {
-          var e = new Error(data.error || ("HTTP " + r.status));
+          var msg = data.error || ("HTTP " + r.status);
+          if (r.status === 429 && data.retry_after) {
+            msg = "请求过于频繁，约 " + data.retry_after + " 秒后可重试";
+          } else if (data.banned) {
+            msg = "访问频率异常，已被暂停访问一天";
+          }
+          var e = new Error(msg);
           e.status = r.status;
           throw e;
         }
@@ -1824,7 +1830,41 @@
       .then(function () {
         document.body.classList.add("ready");
         showIntro();
+        showNewUrlNotice();
+        initGuestbook();
       });
+  }
+
+  /* ---------------- 新网址提示（可永久关闭） ---------------- */
+  function showNewUrlNotice() {
+    var mask = $("#newurlMask"), ok = $("#newurlOk"), never = $("#newurlNever");
+    if (!mask || !ok) return;
+    try {
+      if (new URLSearchParams(location.search).has("nonotice")) return;
+    } catch (e) {}
+    try {
+      if (localStorage.getItem("col_newurl_off") === "1") return;
+    } catch (e) { return; }
+    // 首次引导还在显示时，等它关掉再弹
+    function tryShow() {
+      var intro = document.getElementById("introMask");
+      var busy = intro && !intro.classList.contains("hidden") && !intro.classList.contains("off");
+      if (busy) { setTimeout(tryShow, 800); return; }
+      mask.hidden = false;
+    }
+    setTimeout(tryShow, 900);
+
+    function close() {
+      if (never && never.checked) {
+        try { localStorage.setItem("col_newurl_off", "1"); } catch (e) {}
+      }
+      mask.hidden = true;
+    }
+    ok.addEventListener("click", close);
+    mask.addEventListener("click", function (e) { if (e.target === mask) close(); });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !mask.hidden) close();
+    });
   }
 
   /* ---------------- 首次引导 ---------------- */
@@ -1911,4 +1951,87 @@
   } else {
     boot();
   }
+
+  /* ---------------- 留言板 ---------------- */
+  function fmtAgo(ts) {
+    if (!ts) return "";
+    var d = Math.floor((Date.now() / 1000) - ts);
+    if (d < 60) return "刚刚";
+    if (d < 3600) return Math.floor(d / 60) + " 分钟前";
+    if (d < 86400) return Math.floor(d / 3600) + " 小时前";
+    return Math.floor(d / 86400) + " 天前";
+  }
+
+  function renderGuestbook(rows) {
+    var box = $("#gbList");
+    if (!box) return;
+    if (!rows || !rows.length) {
+      box.innerHTML = '<div class="gb-empty">还没有人留言，来当第一个吧。</div>';
+      return;
+    }
+    box.innerHTML = rows.map(function (r) {
+      return '<div class="gb-item"><div class="top"><span class="nm">' +
+        esc(r.name || "匿名") + '</span><span class="tm">' +
+        fmtAgo(r.time) + '</span></div><div class="tx">' +
+        esc(r.text) + '</div></div>';
+    }).join("");
+  }
+
+  function esc(t) {
+    return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+
+  function loadGuestbook() {
+    if (!$("#gbList")) return;
+    fetch("/api/guestbook", { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (d) { renderGuestbook(d.rows || []); })
+      .catch(function () {
+        var box = $("#gbList");
+        if (box) box.innerHTML = '<div class="gb-empty">留言板暂时加载失败。</div>';
+      });
+  }
+
+  function initGuestbook() {
+    var form = $("#gbForm");
+    if (!form) return;
+    loadGuestbook();
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      var name = ($("#gbName").value || "").trim();
+      var text = ($("#gbText").value || "").trim();
+      var tip = $("#gbTip");
+      var btn = $("#gbSend");
+      if (!text) {
+        tip.textContent = "先写点什么吧";
+        tip.className = "gb-tip err";
+        return;
+      }
+      btn.disabled = true;
+      tip.textContent = "发布中…";
+      tip.className = "gb-tip";
+      fetch("/api/guestbook", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: name, text: text })
+      })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, d: d }; }); })
+        .then(function (res) {
+          if (!res.ok) throw new Error(res.d && res.d.error ? res.d.error : "发布失败");
+          $("#gbText").value = "";
+          tip.textContent = "已发布";
+          tip.className = "gb-tip";
+          loadGuestbook();
+          setTimeout(function () { tip.textContent = ""; }, 2500);
+        })
+        .catch(function (err) {
+          tip.textContent = err.message || "发布失败";
+          tip.className = "gb-tip err";
+        })
+        .then(function () { btn.disabled = false; });
+    });
+  }
+
 })();

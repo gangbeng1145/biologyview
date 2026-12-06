@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>开发者和 Agent 聊了什么 · Catalogue of Life</title>
+<link rel="icon" type="image/png" href="/static/brand.png">
+<meta name="description" content="这个网站的对话记录：从零搭建 Catalogue of Life 分类查询站的完整过程。">
+<style>
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: #04170e; color: #e8f5ee;
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    min-height: 100vh; line-height: 1.7;
+    padding: 0 0 60px;
+  }
+  body::before {
+    content: ""; position: fixed; left: -8%; top: -14%;
+    width: 52vw; height: 52vw; max-width: 680px; max-height: 680px;
+    background: radial-gradient(circle, rgba(38, 160, 104, .16), transparent 68%);
+    filter: blur(50px); pointer-events: none; z-index: 0;
+  }
+  .bar {
+    position: sticky; top: 0; z-index: 20;
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 20px;
+    background: rgba(4, 23, 14, .9);
+    border-bottom: 1px solid rgba(90, 220, 150, .14);
+    backdrop-filter: blur(12px);
+  }
+  .bar img { width: 30px; height: 30px; border-radius: 8px; }
+  .bar b { font-size: 15px; }
+  .bar .sp { flex: 1; }
+  .bar a {
+    font-size: 13px; color: #b9dcc9; text-decoration: none;
+    padding: 7px 14px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .14);
+  }
+  .bar a.primary {
+    background: linear-gradient(135deg, #4ff29a, #24c274); color: #052e19;
+    font-weight: 700; border: 0;
+  }
+  main { position: relative; z-index: 1; max-width: 860px; margin: 0 auto; padding: 30px 20px 0; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  .sub { color: #9fc4b0; font-size: 13.5px; margin: 0 0 18px; }
+  .stats {
+    display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 20px;
+  }
+  .stat {
+    flex: 1 1 140px;
+    background: rgba(9, 42, 27, .8);
+    border: 1px solid rgba(90, 220, 150, .16);
+    border-radius: 12px; padding: 12px 14px;
+  }
+  .stat .k { font-size: 11.5px; color: #7fb69b; letter-spacing: 1px; }
+  .stat .v { font-size: 21px; font-weight: 700; color: #6df0ad; margin-top: 2px; }
+  .toolbar {
+    display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+    margin-bottom: 16px;
+  }
+  .toolbar input[type=search] {
+    flex: 1 1 200px; height: 36px; border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, .14);
+    background: rgba(255, 255, 255, .04); color: #e8f5ee;
+    padding: 0 12px; font-size: 13px; outline: none;
+  }
+  .toolbar label { font-size: 13px; color: #9fc4b0; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .toolbar input[type=checkbox] { accent-color: #35d78a; width: 15px; height: 15px; }
+  .toolbar .cnt { font-size: 12.5px; color: #6f9a86; }
+  .msg {
+    display: flex; gap: 10px; margin-bottom: 14px;
+    animation: fadeIn .2s ease;
+  }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px) } to { opacity: 1; transform: none } }
+  .msg .who {
+    flex: 0 0 46px; height: 30px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; letter-spacing: .5px;
+  }
+  .msg.user .who { background: rgba(80, 170, 255, .16); color: #82c3ff; border: 1px solid rgba(80, 170, 255, .3); }
+  .msg.assistant .who { background: rgba(45, 220, 130, .16); color: #6df0ad; border: 1px solid rgba(45, 220, 130, .3); }
+  .msg .body {
+    flex: 1; min-width: 0;
+    background: rgba(9, 42, 27, .62);
+    border: 1px solid rgba(90, 220, 150, .12);
+    border-radius: 11px; padding: 11px 14px;
+  }
+  .msg.user .body { background: rgba(12, 34, 56, .62); border-color: rgba(80, 170, 255, .16); }
+  .msg .meta {
+    font-size: 11px; color: #5f8a76; margin-bottom: 5px;
+    display: flex; gap: 8px; flex-wrap: wrap;
+  }
+  .msg .meta .t { color: #4f7a66; }
+  .msg .txt {
+    font-size: 13.5px; color: #d5ecdf; white-space: pre-wrap; word-break: break-word;
+  }
+  .msg .txt code {
+    background: rgba(255, 255, 255, .07); border-radius: 4px; padding: 1px 4px;
+    font-family: ui-monospace, Consolas, monospace; font-size: 12.5px;
+  }
+  .msg .txt a { color: #6df0ad; }
+  .empty {
+    text-align: center; color: #6f9a86; font-size: 13.5px;
+    padding: 50px 20px; border: 1px dashed rgba(90, 220, 150, .2);
+    border-radius: 14px;
+  }
+  .loadmore {
+    display: block; width: 100%; height: 42px; margin-top: 8px;
+    border-radius: 11px; border: 1px solid rgba(90, 220, 150, .26);
+    background: rgba(45, 220, 130, .1); color: #9dffc8;
+    font-size: 14px; cursor: pointer;
+  }
+  .loadmore:hover { background: rgba(45, 220, 130, .18); }
+  .foot { margin-top: 30px; text-align: center; font-size: 11.5px; color: #3f6a57; }
+</style>
+</head>
+<body>
+<div class="bar">
+  <img src="/static/brand.png" alt="">
+  <b>开发者和 Agent 聊了什么</b>
+  <span class="sp"></span>
+  <a href="/">首页</a>
+  <a href="/app">查询系统</a>
+  <a class="primary" href="/app">去查物种 →</a>
+</div>
+
+<main>
+  <h1>这个网站是怎么聊出来的</h1>
+  <p class="sub">从「这个 zip 里是什么」到现在的样子，全部对话。每轮实时统计，不含工具调用与思考过程。</p>
+
+  <div class="stats">
+    <div class="stat"><div class="k">对话轮数</div><div class="v" id="sTurns">—</div></div>
+    <div class="stat"><div class="k">消息条数</div><div class="v" id="sCount">—</div></div>
+    <div class="stat"><div class="k">最后同步</div><div class="v" id="sTime" style="font-size:14px">—</div></div>
+  </div>
+
+  <div class="toolbar">
+    <input type="search" id="kw" placeholder="搜索对话内容…">
+    <label><input type="checkbox" id="onlyMe"> 只看我发的</label>
+    <span class="cnt" id="cnt"></span>
+  </div>
+
+  <div id="list"></div>
+  <div class="foot">内容由开发者的会话导出工具上传 · <a href="https://github.com/gangbeng1145/biologyview" target="_blank" rel="noopener" style="color:#6df0ad">开源仓库</a></div>
+</main>
+
+<script>
+(function () {
+  var PAGE = 60;
+  var all = [];
+  var shown = 0;
+  var kw = "";
+  var onlyMe = false;
+
+  function esc(s) {
+    return String(s || "").replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+  function fmtTime(ms) {
+    if (!ms) return "";
+    try {
+      var d = new Date(ms);
+      var p = function (n) { return (n < 10 ? "0" : "") + n; };
+      return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) +
+        " " + p(d.getHours()) + ":" + p(d.getMinutes());
+    } catch (e) { return ""; }
+  }
+  function mdInline(s) {
+    var t = esc(s);
+    // 行内代码
+    t = t.replace(/`([^`\n]{1,200})`/g, "<code>$1</code>");
+    // 链接
+    t = t.replace(/(https?:\/\/[^\s<)]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+    return t;
+  }
+
+  function filtered() {
+    return all.filter(function (m) {
+      if (onlyMe && m.role !== "user") return false;
+      if (!kw) return true;
+      return (m.text || "").toLowerCase().indexOf(kw) >= 0;
+    });
+  }
+
+  function msgEl(m) {
+    var d = document.createElement("div");
+    d.className = "msg " + (m.role === "user" ? "user" : "assistant");
+    d.innerHTML =
+      '<div class="who">' + (m.role === "user" ? "我" : "AGENT") + '</div>' +
+      '<div class="body">' +
+        '<div class="meta"><span>第 ' + (m.turn || "?") + ' 轮</span>' +
+          '<span class="t">' + fmtTime(m.time) + '</span></div>' +
+        '<div class="txt">' + mdInline(m.text) + '</div>' +
+      '</div>';
+    return d;
+  }
+
+  function moreBtn(rest) {
+    if (rest <= 0) return null;
+    var b = document.createElement("button");
+    b.id = "moreBtn";
+    b.className = "loadmore";
+    b.textContent = "↑ 加载更早的 " + Math.min(PAGE, rest) + " 条";
+    b.onclick = renderMore;
+    return b;
+  }
+
+  // 从新到旧：首屏显示最新的 PAGE 条并滚到底部，向上翻才加载更早的
+  function renderMore() {
+    var arr = filtered();
+    var box = document.getElementById("list");
+    if (!arr.length) {
+      box.innerHTML = '<div class="empty">没有匹配的消息</div>';
+      document.getElementById("cnt").textContent = "";
+      return;
+    }
+    var end = arr.length - shown;
+    var start = Math.max(0, end - PAGE);
+    var next = arr.slice(start, end);
+    var rest = start;
+
+    if (shown === 0) {
+      box.innerHTML = "";
+      var btn = moreBtn(rest);
+      if (btn) box.appendChild(btn);
+      next.forEach(function (m) { box.appendChild(msgEl(m)); });
+      setTimeout(function () { window.scrollTo(0, document.body.scrollHeight); }, 60);
+    } else {
+      var prevH = document.body.scrollHeight;
+      var oldBtn = document.getElementById("moreBtn");
+      if (oldBtn) oldBtn.remove();
+      var btn2 = moreBtn(rest);
+      if (btn2) box.insertBefore(btn2, box.firstChild);
+      var anchor = box.firstChild;
+      next.forEach(function (m) { box.insertBefore(msgEl(m), anchor); });
+      window.scrollTo(0, document.body.scrollHeight - prevH);
+    }
+
+    shown += next.length;
+    document.getElementById("cnt").textContent =
+      "显示最新 " + shown + " / " + arr.length + " 条";
+  }
+
+  function reset() {
+    shown = 0;
+    renderMore();
+  }
+
+  fetch("/api/chat", { cache: "no-store" })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      all = (d.messages || []).slice().sort(function (a, b) { return (a.seq || 0) - (b.seq || 0); });
+      document.getElementById("sTurns").textContent = d.turns || 0;
+      document.getElementById("sCount").textContent = all.length;
+      document.getElementById("sTime").textContent = d.updated ? fmtTime(d.updated * 1000) : "未同步";
+      if (!all.length) {
+        document.getElementById("list").innerHTML =
+          '<div class="empty">还没有上传对话。开发者运行一次 <code>export_chat.py</code> 就会出现在这里。</div>';
+        return;
+      }
+      reset();
+      var cur = all[all.length - 1];
+      if (cur) {
+        // 默认滚到最新
+        setTimeout(function () {
+          window.scrollTo(0, document.body.scrollHeight);
+        }, 50);
+      }
+    })
+    .catch(function () {
+      document.getElementById("list").innerHTML =
+        '<div class="empty">读取失败，稍后刷新试试。</div>';
+    });
+
+  var timer = null;
+  document.getElementById("kw").addEventListener("input", function (e) {
+    clearTimeout(timer);
+    var v = e.target.value.trim().toLowerCase();
+    timer = setTimeout(function () { kw = v; reset(); }, 220);
+  });
+  document.getElementById("onlyMe").addEventListener("change", function (e) {
+    onlyMe = e.target.checked;
+    reset();
+  });
+})();
+</script>
+</body>
+</html>

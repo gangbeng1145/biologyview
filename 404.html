@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>404 · 查无此物 · Catalogue of Life</title>
+<link rel="icon" type="image/png" href="/static/brand.png">
+<style>
+  html, body { margin: 0; padding: 0; }
+  body {
+    min-height: 100vh;
+    background: #04170e;
+    color: #e8f5ee;
+    font-family: "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    padding: 40px 20px;
+    box-sizing: border-box;
+    position: relative;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: "";
+    position: fixed; left: -10%; top: -18%;
+    width: 60vw; height: 60vw; max-width: 760px; max-height: 760px;
+    background: radial-gradient(circle, rgba(38, 160, 104, .22), transparent 68%);
+    filter: blur(40px); pointer-events: none; z-index: 0;
+  }
+  body::after {
+    content: "";
+    position: fixed; right: -12%; bottom: -22%;
+    width: 56vw; height: 56vw; max-width: 680px; max-height: 680px;
+    background: radial-gradient(circle, rgba(20, 120, 200, .12), transparent 70%);
+    filter: blur(46px); pointer-events: none; z-index: 0;
+  }
+  .box {
+    position: relative; z-index: 1;
+    width: 100%; max-width: 560px;
+    text-align: center;
+  }
+  .code {
+    font-size: 96px; font-weight: 800; line-height: 1;
+    letter-spacing: -4px;
+    background: linear-gradient(135deg, #6df0ad, #24a86a 60%, #146b45);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    margin-bottom: 6px;
+  }
+  .sub {
+    font-size: 15px; color: #9fc4b0; letter-spacing: 2px; margin-bottom: 26px;
+  }
+  .lead {
+    font-size: 15px; line-height: 1.9; color: #cfe9da; margin: 0 0 8px;
+  }
+  .path {
+    display: inline-block;
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 13px; color: #6df0ad;
+    background: rgba(45, 220, 130, .1);
+    border: 1px solid rgba(109, 240, 173, .28);
+    border-radius: 8px; padding: 5px 10px; margin: 6px 0 26px;
+    word-break: break-all;
+  }
+  .why {
+    text-align: left;
+    background: rgba(9, 42, 27, .78);
+    border: 1px solid rgba(90, 220, 150, .18);
+    border-radius: 14px;
+    padding: 18px 20px;
+    margin-bottom: 26px;
+  }
+  .why h3 {
+    font-size: 13px; color: #7fb69b; font-weight: 600;
+    letter-spacing: 1px; margin: 0 0 12px;
+  }
+  .why ol { margin: 0; padding-left: 20px; }
+  .why li { font-size: 13.5px; line-height: 1.95; color: #d5ecdf; margin-bottom: 4px; }
+  .why li b { color: #7bf0b4; font-weight: 600; }
+  .why li em { color: #8fb9a4; font-style: normal; }
+  .acts { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    display: inline-block; padding: 0 20px; height: 42px; line-height: 42px;
+    border-radius: 11px; font-size: 14px; text-decoration: none;
+    transition: transform .18s ease, filter .18s ease;
+  }
+  .btn.primary {
+    background: linear-gradient(135deg, #4ff29a, #24c274);
+    color: #052e19; font-weight: 700;
+    box-shadow: 0 8px 24px rgba(45, 220, 130, .26);
+  }
+  .btn.ghost {
+    background: rgba(255, 255, 255, .05); color: #cfe9da;
+    border: 1px solid rgba(255, 255, 255, .14);
+  }
+  .btn:hover { transform: translateY(-1px); filter: brightness(1.05); }
+  .egg {
+    margin-top: 30px; font-size: 12.5px; color: #5f8a76; line-height: 1.8;
+    min-height: 44px;
+  }
+  .egg b { color: #7fb69b; }
+  .foot {
+    margin-top: 14px; font-size: 11.5px; color: #3f6a57;
+  }
+  @media (max-width: 520px) {
+    .code { font-size: 68px; }
+    .why { padding: 15px 16px; }
+  }
+</style>
+</head>
+<body>
+  <div class="box">
+    <div class="code">404</div>
+    <div class="sub">NOT IN CATALOGUE</div>
+
+    <p class="lead">你访问的这一页，在 850 万条生物记录里也没找到。</p>
+    <div class="path" id="reqPath">/unknown</div>
+
+    <div class="why">
+      <h3>可能的原因</h3>
+      <ol>
+        <li><b>链接拼错了</b> —— 拉丁名本来就难打，我们理解。</li>
+        <li><b>被异名合并了</b> —— 分类学家干的，不是你的问题。</li>
+        <li><b>它根本不存在</b> —— 恐龙至少还有化石，这个连化石都没有。</li>
+        <li><b>页面还在进化中</b> —— 也许再等几百万年？</li>
+      </ol>
+    </div>
+
+    <div class="acts">
+      <a class="btn primary" href="/app">去查个物种 →</a>
+      <a class="btn ghost" href="/">回首页</a>
+      <a class="btn ghost" href="/changelog">看更新内容</a>
+    </div>
+
+    <div class="egg" id="egg"></div>
+    <div class="foot">Catalogue of Life · 24 个界 · 660 万个分类单元 · 就是没有这一页</div>
+  </div>
+
+<script>
+  // 显示请求的路径
+  try {
+    var p = location.pathname + location.search;
+    if (p && p !== "/") document.getElementById("reqPath").textContent = p;
+  } catch (e) {}
+
+  // 随机冷知识
+  var eggs = [
+    "你知道吗：<b>狮子</b>的学名 <i>Panthera leo</i> 里，<i>leo</i> 就是拉丁语的「狮子」——等于「狮子狮子」。",
+    "你知道吗：<b>大熊猫</b>不是熊也不是猫，它自己一个科，叫<i>熊科</i>，但它吃竹子。",
+    "你知道吗：<b>银杏</b>是现存最古老的种子植物之一，它的「亲戚」全死绝了，只剩它一个。<i>Ginkgo biloba</i> 的 <i>biloba</i> 意思是「两裂的叶子」。",
+    "你知道吗：<b>番茄</b>在植物学上是水果，在法律上（美国 1893 年）是蔬菜。分类学不讲道理。",
+    "你知道吗：<b>草莓</b>表面的「籽」才是真正的果实，你吃的红色部分是花托。",
+    "你知道吗：<b>鸭嘴兽</b>会下蛋、会哺乳、还有毒刺，当初英国学者以为标本是假的。",
+    "你知道吗：<b>海马</b>是鱼，爸爸负责怀孕生娃。",
+    "你知道吗：<b>蘑菇</b>不是植物，真菌和动物亲缘关系比和植物更近。",
+    "你知道吗：<b>鲸鱼</b>的祖先在陆地上跑，它的「后腿」现在只剩一小块骨头藏在肉里。",
+    "你知道吗：这个 404 页面本身没有学名，因为它不是一个生物。"
+  ];
+  try {
+    var k = Math.floor(Math.random() * eggs.length);
+    document.getElementById("egg").innerHTML = eggs[k];
+  } catch (e) {}
+</script>
+</body>
+</html>

@@ -19,6 +19,7 @@ server.py —— Catalogue of Life 在线分类查询服务
 """
 
 import argparse
+import io
 import json
 import mimetypes
 import os
@@ -46,6 +47,594 @@ STATIC_DIR = os.path.join(HERE, "static")
 INDEX_HTML = os.path.join(HERE, "index.html")
 LANDING_HTML = os.path.join(HERE, "landing.html")
 CHANGELOG_HTML = os.path.join(HERE, "changelog.html")
+NOT_FOUND_HTML = os.path.join(HERE, "404.html")
+
+# 对话导出（/chat 页面）与留言板
+CHAT_JSON = os.path.join(HERE, "index", "chat.json")
+CHAT_TOKEN = os.environ.get("COL_CHAT_TOKEN", "col-chat-2026")
+CHAT_PAGE = os.path.join(HERE, "chat.html")
+CHAT_LOCK = threading.Lock()
+GB_MAX_PER_HOUR = 5          # 单 IP 每小时最多留言条数
+GB_KEEP_DAYS = 7             # 留言保留天数
+_gb_rl = {}
+_gb_lock = threading.Lock()
+
+# ============================================================
+#  访客统计 + 限速（防 DDoS）
+# ============================================================
+VISITS_DB = os.path.join(HERE, "index", "visits.db")
+
+# 限速参数（正常访问远达不到，只挡异常流量）
+PAGE_RATE_PER_MIN = 60      # 单 IP 每分钟「页面」请求上限
+ALL_RATE_PER_MIN = 240      # 单 IP 每分钟「全部」请求上限（含静态资源 / API）
+CONN_PER_IP = 16            # 单 IP 同时保持的连接数上限
+CONN_TOTAL = 400            # 全局同时连接数上限（保护线程）
+
+_vlock = threading.Lock()       # 访客库写入锁
+_rl_lock = threading.Lock()     # 限速状态锁
+_rl = {}                        # ip -> [最近请求时间戳]
+_conns = {}                     # ip -> 当前活动连接数
+_conns_total = [0]              # 全局活动连接数
+_visit_buf = []                 # (ip, ua, path, ts, day) 待落库
+_viol = {}                      # ip -> [被限速的时间戳]
+_ban = {}                       # ip -> 解封时间戳
+
+BAN_SECONDS = 86400             # 封禁时长：一天
+BAN_TRIGGER = 12                # 违规窗口内被限速 12 次 → 封禁一天
+VIOL_WINDOW = 300               # 违规计数窗口：5 分钟
+
+PAGE_PATHS = ("/", "/app", "/app/", "/index.html",
+              "/changelog", "/changelog/", "/updates")
+
+
+def _visits_conn():
+    """打开访客库（首次自动建表）"""
+    conn = sqlite3.connect(VISITS_DB, timeout=10)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("""CREATE TABLE IF NOT EXISTS visitor(
+        ip TEXT PRIMARY KEY,
+        hits INTEGER NOT NULL DEFAULT 0,
+        first_seen TEXT,
+        last_seen TEXT,
+        last_path TEXT,
+        ua TEXT
+    )""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS daystat(
+        day TEXT NOT NULL,
+        ip TEXT NOT NULL,
+        hits INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY(day, ip)
+    )""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS ban(
+        ip TEXT PRIMARY KEY,
+        until_ts REAL NOT NULL,
+        created TEXT,
+        reason TEXT
+    )""")
+    conn.commit()
+    return conn
+
+
+def _now_str():
+    return time.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def record_visit(ip, ua, path):
+    """记录一次页面访问（内存缓冲，后台批量落库）"""
+    with _vlock:
+        _visit_buf.append((ip, (ua or "")[:180], path, _now_str(), time.strftime("%Y-%m-%d")))
+        if len(_visit_buf) < 20:
+            return
+        batch = _visit_buf[:]
+        del _visit_buf[:]
+    flush_visits(batch)
+
+
+def flush_visits(batch=None):
+    """把缓冲写进 visits.db"""
+    if batch is None:
+        with _vlock:
+            batch = _visit_buf[:]
+            del _visit_buf[:]
+    if not batch:
+        return 0
+    try:
+        conn = _visits_conn()
+        try:
+            for ip, ua, path, ts, day in batch:
+                conn.execute(
+                    "INSERT INTO visitor(ip,hits,first_seen,last_seen,last_path,ua) "
+                    "VALUES(?,1,?,?,?,?) "
+                    "ON CONFLICT(ip) DO UPDATE SET hits=hits+1,last_seen=excluded.last_seen,"
+                    "last_path=excluded.last_path,ua=CASE WHEN excluded.ua<>'' THEN excluded.ua ELSE ua END",
+                    (ip, ts, ts, path, ua))
+                conn.execute(
+                    "INSERT INTO daystat(day,ip,hits) VALUES(?,?,1) "
+                    "ON CONFLICT(day,ip) DO UPDATE SET hits=hits+1",
+                    (day, ip))
+            conn.commit()
+        finally:
+            conn.close()
+        return len(batch)
+    except Exception as e:
+        sys.stderr.write("VISIT WRITE ERROR: %r\n" % (e,))
+        return 0
+
+
+def clear_visits(keep_ban=False):
+    """一键清空：访客记录 + 今日统计（keep_ban=True 时保留封禁）"""
+    flush_visits()
+    with _vlock:
+        _visit_buf[:] = []
+    n = 0
+    try:
+        conn = _visits_conn()
+        try:
+            tables = ["visitor", "daystat"] + ([] if keep_ban else ["ban"])
+            for t in tables:
+                n += conn.execute("SELECT COUNT(*) FROM " + t).fetchone()[0]
+                conn.execute("DELETE FROM " + t)
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as e:
+        sys.stderr.write("CLEAR ERROR: %r\n" % (e,))
+    with _rl_lock:
+        _rl.clear()
+        _viol.clear()
+        if not keep_ban:
+            _ban.clear()
+    return n
+
+
+def q_visits(top=500):
+    """统计：总访客、总访问、今日、Top N 访客"""
+    flush_visits()
+    today = time.strftime("%Y-%m-%d")
+    out = {"total_visitors": 0, "total_hits": 0,
+           "today_visitors": 0, "today_hits": 0,
+           "rows": [], "generated": _now_str()}
+    try:
+        conn = _visits_conn()
+        try:
+            cur = conn.execute("SELECT COUNT(*), COALESCE(SUM(hits),0) FROM visitor")
+            n, s = cur.fetchone()
+            out["total_visitors"] = n or 0
+            out["total_hits"] = s or 0
+            cur = conn.execute(
+                "SELECT COUNT(*), COALESCE(SUM(hits),0) FROM daystat WHERE day=?", (today,))
+            n, s = cur.fetchone()
+            out["today_visitors"] = n or 0
+            out["today_hits"] = s or 0
+            cur = conn.execute(
+                "SELECT ip,hits,first_seen,last_seen,last_path,ua FROM visitor "
+                "ORDER BY hits DESC, last_seen DESC LIMIT ?", (int(top),))
+            for ip, hits, fs, ls, lp, ua in cur.fetchall():
+                out["rows"].append({
+                    "ip": ip, "hits": hits, "first": fs or "",
+                    "last": ls or "", "path": lp or "", "ua": ua or "",
+                })
+        finally:
+            conn.close()
+    except Exception as e:
+        out["error"] = repr(e)
+    return out
+
+
+def _save_ban(ip, until_ts):
+    """把封禁写进库（重启后仍然生效）"""
+    try:
+        conn = _visits_conn()
+        try:
+            conn.execute(
+                "INSERT INTO ban(ip,until_ts,created,reason) VALUES(?,?,?,?) "
+                "ON CONFLICT(ip) DO UPDATE SET until_ts=excluded.until_ts,created=excluded.created",
+                (ip, float(until_ts), _now_str(), "rate_limit"))
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception:
+        pass
+
+
+def _save_ban_del(ip):
+    try:
+        conn = _visits_conn()
+        try:
+            conn.execute("DELETE FROM ban WHERE ip=?", (ip,))
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception:
+        pass
+
+
+def _load_bans():
+    """启动时恢复未到期的封禁"""
+    now = time.time()
+    try:
+        conn = _visits_conn()
+        try:
+            conn.execute("DELETE FROM ban WHERE until_ts < ?", (now,))
+            conn.commit()
+            for ip, until_ts in conn.execute("SELECT ip, until_ts FROM ban").fetchall():
+                if until_ts > now:
+                    _ban[ip] = float(until_ts)
+        finally:
+            conn.close()
+        if _ban:
+            sys.stderr.write("已恢复 %d 个封禁中的 IP\n" % len(_ban))
+    except Exception:
+        pass
+
+
+def _rate_ok(ip, is_page):
+    """滑动窗口限速：返回 (ok, 还需等待秒数)"""
+    now = time.time()
+    # 已封禁
+    until = _ban.get(ip, 0)
+    if until > now:
+        return False, int(until - now)
+    if until:
+        _ban.pop(ip, None)
+        _save_ban_del(ip)
+    limit = PAGE_RATE_PER_MIN if is_page else ALL_RATE_PER_MIN
+    win = 60.0
+    with _rl_lock:
+        arr = _rl.get(ip)
+        if arr is None:
+            arr = []
+            _rl[ip] = arr
+        if len(arr) > 512:
+            arr[:] = [t for t in arr if now - t < win]
+        while arr and now - arr[0] > win:
+            arr.pop(0)
+        if len(arr) >= limit:
+            wait = int(win - (now - arr[0])) + 1
+            banned = False
+            # 记录一次违规，短时间内反复触发则封禁一天
+            v = _viol.setdefault(ip, [])
+            v[:] = [t for t in v if now - t < VIOL_WINDOW]
+            v.append(now)
+            if len(v) >= BAN_TRIGGER:
+                _ban[ip] = now + BAN_SECONDS
+                _viol.pop(ip, None)
+                banned = True
+            extra = dict(banned=banned, until=_ban.get(ip, 0))
+        else:
+            arr.append(now)
+            return True, 0
+    try:
+        if extra["banned"]:
+            _save_ban(ip, extra["until"])
+    except Exception:
+        pass
+    return False, max(1, wait)
+
+
+def _conn_acquire(ip):
+    """同 IP / 全局并发连接数控制"""
+    with _rl_lock:
+        n = _conns.get(ip, 0)
+        if n >= CONN_PER_IP or _conns_total[0] >= CONN_TOTAL:
+            return False
+        _conns[ip] = n + 1
+        _conns_total[0] += 1
+        return True
+
+
+def _conn_release(ip):
+    with _rl_lock:
+        n = _conns.get(ip, 0)
+        if n <= 1:
+            _conns.pop(ip, None)
+        else:
+            _conns[ip] = n - 1
+        if _conns_total[0] > 0:
+            _conns_total[0] -= 1
+
+
+def _gc_rate_table():
+    """定期清理限速表，避免长期运行内存膨胀"""
+    now = time.time()
+    with _rl_lock:
+        dead = [ip for ip, arr in _rl.items() if not arr or now - arr[-1] > 600]
+        for ip in dead:
+            _rl.pop(ip, None)
+
+
+def _chat_empty():
+    return {"session": "", "turns": 0, "count": 0, "lastSeq": 0,
+            "updated": 0, "messages": []}
+
+
+def chat_load():
+    """读 index/chat.json；损坏或不存在时返回空结构"""
+    try:
+        with io.open(CHAT_JSON, encoding="utf-8") as f:
+            d = json.load(f)
+        if not isinstance(d, dict):
+            return _chat_empty()
+        d.setdefault("messages", [])
+        d.setdefault("turns", 0)
+        d.setdefault("count", len(d["messages"]))
+        d.setdefault("lastSeq", 0)
+        return d
+    except Exception:
+        return _chat_empty()
+
+
+def chat_save(doc):
+    tmp = CHAT_JSON + ".tmp"
+    with io.open(tmp, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(doc, f, ensure_ascii=False)
+    os.replace(tmp, CHAT_JSON)
+
+
+def q_chat(meta_only=False):
+    doc = chat_load()
+    if meta_only:
+        return {"turns": doc.get("turns", 0), "count": doc.get("count", 0),
+                "lastSeq": doc.get("lastSeq", 0), "updated": doc.get("updated", 0)}
+    return doc
+
+
+def q_chat_upload(payload):
+    """full 覆盖；delta 按 seq 合并"""
+    if not isinstance(payload, dict):
+        raise ValueError("payload 不是对象")
+    if (payload.get("token") or "") != CHAT_TOKEN:
+        raise PermissionError("token 不正确")
+    mode = payload.get("mode") or "delta"
+    incoming = payload.get("messages") or []
+    if not isinstance(incoming, list):
+        raise ValueError("messages 不是数组")
+    if len(incoming) > 5000:
+        raise ValueError("消息过多")
+
+    clean = []
+    for m in incoming:
+        if not isinstance(m, dict):
+            continue
+        role = m.get("role")
+        if role not in ("user", "assistant"):
+            continue
+        text = (m.get("text") or "").strip()
+        if not text:
+            continue
+        clean.append({
+            "seq": int(m.get("seq") or 0),
+            "role": role,
+            "turn": int(m.get("turn") or 0),
+            "time": int(m.get("time") or 0),
+            "text": text[:4000],
+        })
+
+    with CHAT_LOCK:
+        doc = chat_load()
+        if mode == "full":
+            merged = clean
+        else:
+            srv_last = int(doc.get("lastSeq") or 0)
+            merged = list(doc.get("messages") or [])
+            have = set((m.get("seq") or 0) for m in merged)
+            for m in clean:
+                if m["seq"] > srv_last and m["seq"] not in have:
+                    merged.append(m)
+        merged.sort(key=lambda m: (m.get("seq") or 0))
+        turns = max(int(payload.get("turns") or 0),
+                    max([m.get("turn") or 0 for m in merged] or [0]))
+        new_doc = {
+            "session": payload.get("session") or doc.get("session") or "",
+            "turns": turns,
+            "messages": merged,
+            "count": len(merged),
+            "lastSeq": max(int(payload.get("lastSeq") or 0),
+                           max([m.get("seq") or 0 for m in merged] or [0])),
+            "updated": int(time.time()),
+        }
+        chat_save(new_doc)
+        return {"ok": True, "mode": mode, "count": new_doc["count"],
+                "turns": new_doc["turns"], "lastSeq": new_doc["lastSeq"]}
+
+
+def _gb_conn():
+    conn = sqlite3.connect(VISITS_DB, timeout=10)
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("""CREATE TABLE IF NOT EXISTS guestbook (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT, text TEXT, ip TEXT, created REAL)""")
+    conn.execute("CREATE INDEX IF NOT EXISTS ix_gb_time ON guestbook(created)")
+    return conn
+
+
+def gb_purge(conn):
+    cutoff = time.time() - GB_KEEP_DAYS * 86400
+    conn.execute("DELETE FROM guestbook WHERE created < ?", (cutoff,))
+
+
+def q_guestbook(limit=200):
+    conn = _gb_conn()
+    try:
+        gb_purge(conn)
+        conn.commit()
+        rows = conn.execute(
+            "SELECT id, name, text, created FROM guestbook ORDER BY id DESC LIMIT ?",
+            (limit,)).fetchall()
+        conn.commit()
+        return {"ok": True, "keep_days": GB_KEEP_DAYS, "rows": [
+            {"id": r[0], "name": r[1], "text": r[2], "time": int(r[3])} for r in rows]}
+    finally:
+        conn.close()
+
+
+def gb_add(name, text, ip):
+    name = (name or "").strip()[:24] or "匿名"
+    text = (text or "").strip()
+    if not text:
+        raise ValueError("留言内容不能为空")
+    if len(text) > 500:
+        raise ValueError("留言最多 500 字")
+    now = time.time()
+    with _gb_lock:
+        arr = _gb_rl.get(ip) or []
+        arr = [t for t in arr if now - t < 3600]
+        if len(arr) >= GB_MAX_PER_HOUR:
+            raise RuntimeError("留言太频繁，请稍后再试（每小时最多 %d 条）" % GB_MAX_PER_HOUR)
+        arr.append(now)
+        _gb_rl[ip] = arr
+    conn = _gb_conn()
+    try:
+        gb_purge(conn)
+        cur = conn.execute(
+            "INSERT INTO guestbook(name, text, ip, created) VALUES (?,?,?,?)",
+            (name, text, ip, now))
+        conn.commit()
+        return {"ok": True, "id": cur.lastrowid}
+    finally:
+        conn.close()
+
+
+def admin_html():
+    """管理页（无需密码）：访客统计 + 实时连接/限速状态"""
+    d = q_visits(500)
+    today = time.strftime("%Y-%m-%d")
+    with _rl_lock:
+        conn_ip = len(_conns)
+        conn_total = _conns_total[0]
+        tracked = len(_rl)
+
+    def esc(s):
+        return (str(s).replace("&", "&amp;").replace("<", "&lt;")
+                .replace(">", "&gt;").replace('"', "&quot;"))
+
+    rows = []
+    for i, r in enumerate(d["rows"], 1):
+        ua = r["ua"]
+        short_ua = ua[:72] + ("…" if len(ua) > 72 else "")
+        rows.append(
+            "<tr><td class=n>%d</td><td class=ip>%s</td><td class=h>%d</td>"
+            "<td class=t>%s</td><td class=t>%s</td><td class=p>%s</td>"
+            "<td class=ua title=\"%s\">%s</td></tr>" % (
+                i, esc(r["ip"]), r["hits"], esc(r["first"]), esc(r["last"]),
+                esc(r["path"]), esc(ua), esc(short_ua)))
+
+    now_ts = time.time()
+    ban_rows = []
+    for idx, (ip, until) in enumerate(sorted(_ban.items(), key=lambda x: -x[1]), 1):
+        if until <= now_ts:
+            continue
+        left = int(until - now_ts)
+        ban_rows.append(
+            "<tr><td class=n>%d</td><td class=ip>%s</td><td class=h>%d 小时 %d 分</td></tr>" % (
+                idx, esc(ip), left // 3600, (left % 3600) // 60))
+    ban_block = ""
+    if ban_rows:
+        ban_block = """
+<div class="tbl" style="margin-bottom:22px">
+<table><thead><tr><th>#</th><th>封禁中的 IP</th><th>剩余时间</th></tr></thead>
+<tbody>%s</tbody></table></div>""" % "\n".join(ban_rows)
+
+    body = """
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>访客统计 · Catalogue of Life</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:24px;background:#06170f;color:#d8ffe8;
+ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+h1{font-size:22px;margin:0 0 4px}
+.sub{font-size:13px;color:#79a98f;margin:0 0 22px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-bottom:24px}
+.card{background:rgba(20,60,42,.5);border:1px solid rgba(80,210,150,.24);
+ border-radius:13px;padding:16px 18px}
+.card .k{font-size:12px;color:#79a98f;letter-spacing:.4px}
+.card .v{font-size:27px;font-weight:700;color:#5df0ac;margin-top:6px;font-variant-numeric:tabular-nums}
+.tbl{background:rgba(10,32,22,.6);border:1px solid rgba(80,210,150,.18);border-radius:13px;overflow:auto}
+table{width:100%%;border-collapse:collapse;font-size:12.5px}
+th{position:sticky;top:0;background:#0d2a1d;color:#8fc9ab;font-weight:600;
+ text-align:left;padding:11px 12px;white-space:nowrap;border-bottom:1px solid rgba(80,210,150,.2)}
+td{padding:9px 12px;border-bottom:1px solid rgba(80,210,150,.08);vertical-align:top}
+tr:hover td{background:rgba(30,90,62,.35)}
+td.n{color:#5e8f76;width:52px}
+td.ip{font-family:ui-monospace,Consolas,monospace;color:#9fe8c6;white-space:nowrap}
+td.h{font-weight:700;color:#5df0ac;text-align:right;width:64px;font-variant-numeric:tabular-nums}
+td.t{color:#8fc9ab;white-space:nowrap;font-size:12px}
+td.p{color:#6fa88b;font-family:ui-monospace,Consolas,monospace;font-size:12px}
+td.ua{color:#5e8f76;font-size:11.5px;max-width:420px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note{margin-top:18px;font-size:12px;color:#4f7f66;line-height:1.8}
+.note code{background:rgba(30,90,62,.5);padding:1px 6px;border-radius:5px;color:#8fc9ab}
+.bar{display:flex;gap:10px;align-items:center;margin-bottom:18px;flex-wrap:wrap}
+.bar a,.bar button{font:inherit;font-size:13px;padding:7px 15px;border-radius:8px;
+ border:1px solid rgba(90,210,150,.3);background:rgba(20,60,40,.6);color:#c6f5dc;
+ cursor:pointer;text-decoration:none}
+.bar a:hover,.bar button:hover{background:rgba(30,90,60,.85)}
+.bar .danger{border-color:rgba(240,120,120,.45);color:#ffb3b3;background:rgba(90,25,25,.45)}
+.bar .danger:hover{background:rgba(150,40,40,.7);color:#fff}
+</style></head><body>
+<h1>访客统计</h1>
+<p class="sub">生成时间 %(generated)s · 今日 %(today)s · 页面访问计数（不含静态资源与 API）</p>
+
+<div class="bar">
+  <a href="/">首页</a>
+  <a href="/app">查询系统</a>
+  <a href="/changelog">更新内容</a>
+  <button onclick="location.reload()">刷新</button>
+  <button class="danger" onclick="clearAll()">清空统计</button>
+</div>
+
+<div class="cards">
+  <div class="card"><div class="k">总访客（唯一 IP）</div><div class="v">%(total_visitors)d</div></div>
+  <div class="card"><div class="k">总访问次数</div><div class="v">%(total_hits)d</div></div>
+  <div class="card"><div class="k">今日访客</div><div class="v">%(today_visitors)d</div></div>
+  <div class="card"><div class="k">今日访问</div><div class="v">%(today_hits)d</div></div>
+  <div class="card"><div class="k">当前活动连接</div><div class="v">%(conn_total)d</div></div>
+  <div class="card"><div class="k">在线 IP 数</div><div class="v">%(conn_ip)d</div></div>
+</div>
+
+<div class="tbl">
+<table>
+<thead><tr><th>#</th><th>IP</th><th>访问次数</th><th>首次访问</th><th>最后访问</th><th>最后页面</th><th>浏览器 / 设备</th></tr></thead>
+<tbody>
+%(rows)s
+</tbody></table>
+</div>
+
+%(ban_block)s
+
+<p class="note">
+限速规则：单 IP 每分钟最多 <code>%(page_rate)d</code> 次页面请求、<code>%(all_rate)d</code> 次任意请求；
+同时连接数单 IP ≤ <code>%(conn_ip_max)d</code>、全局 ≤ <code>%(conn_total_max)d</code>。
+超限返回 <code>429</code> 并提示重试秒数；<b>%(viol_window_s)d 秒内被限速 %(ban_trigger)d 次</b>升级为封禁该 IP <b>%(ban_hours)d 小时</b>（封禁记录落库，重启后仍生效）。
+当前被限速跟踪的 IP：<code>%(tracked)d</code> 个。
+</p>
+<script>
+function clearAll(){
+  if(!confirm('确定清空全部访客记录、今日统计和封禁列表？此操作不可撤销。')) return;
+  fetch('/admin/clear',{method:'POST'})
+    .then(function(r){ return r.json(); })
+    .then(function(d){
+      if(d && d.ok){ alert('已清空 ' + d.cleared + ' 条记录'); location.reload(); }
+      else { alert('清空失败：' + ((d && d.error) || '未知错误')); }
+    })
+    .catch(function(e){ alert('清空失败：' + e); });
+}
+</script>
+</body></html>
+""" % {
+        "generated": d["generated"], "today": today,
+        "total_visitors": d["total_visitors"], "total_hits": d["total_hits"],
+        "today_visitors": d["today_visitors"], "today_hits": d["today_hits"],
+        "conn_total": conn_total, "conn_ip": conn_ip,
+        "rows": "\n".join(rows) if rows else '<tr><td colspan="7" style="padding:26px;text-align:center;color:#4f7f66">暂无访客记录</td></tr>',
+        "page_rate": PAGE_RATE_PER_MIN, "all_rate": ALL_RATE_PER_MIN,
+        "conn_ip_max": CONN_PER_IP, "conn_total_max": CONN_TOTAL,
+        "tracked": tracked, "ban_block": ban_block,
+        "viol_window_s": VIOL_WINDOW, "ban_trigger": BAN_TRIGGER,
+        "ban_hours": BAN_SECONDS // 3600,
+    }
+    return body
 
 MAX_PAGE_SIZE = 500
 
@@ -964,6 +1553,84 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         sys.stderr.write("%s - %s\n" % (self.address_string(), fmt % args))
 
+    # ---- 连接数与限速
+    def setup(self):
+        BaseHTTPRequestHandler.setup(self)
+        ip = self.client_address[0]
+        self._cip = ip
+        self._conn_ok = _conn_acquire(ip)
+
+    def finish(self):
+        try:
+            if getattr(self, "_conn_ok", False):
+                _conn_release(getattr(self, "_cip", self.client_address[0]))
+        except Exception:
+            pass
+        try:
+            BaseHTTPRequestHandler.finish(self)
+        except Exception:
+            pass
+
+    def _client_ip(self):
+        """取真实客户端 IP（兼容反向代理）"""
+        try:
+            xff = self.headers.get("X-Forwarded-For")
+            if xff:
+                first = xff.split(",")[0].strip()
+                if first:
+                    return first
+            xr = self.headers.get("X-Real-IP")
+            if xr:
+                return xr.strip()
+        except Exception:
+            pass
+        return self.client_address[0]
+
+    def _too_many(self, wait, banned=False):
+        """限速 / 封禁提示：API 返回 JSON，页面返回 HTML"""
+        is_api = self.path.startswith("/api/")
+        if banned:
+            hours = wait // 3600
+            mins = (wait % 3600) // 60
+            tip = "你的访问频率异常，已被暂停访问一天（剩余 %d 小时 %d 分钟）。" % (hours, mins)
+            text = "访问频率异常，已暂停访问一天"
+        else:
+            tip = "请求过于频繁，请 %d 秒后再试。" % wait
+            text = "请求过于频繁"
+
+        if is_api:
+            obj = {"error": text, "retry_after": wait,
+                   "banned": bool(banned)}
+            body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+            ctype = "application/json; charset=utf-8"
+        else:
+            body = ("<!DOCTYPE html><meta charset=utf-8>"
+                    "<meta name=viewport content='width=device-width,initial-scale=1'>"
+                    "<title>%s</title>"
+                    "<body style='background:#06170f;color:#d8ffe8;"
+                    "font-family:-apple-system,\"Microsoft YaHei\",sans-serif;"
+                    "padding:64px 24px;text-align:center;line-height:1.9'>"
+                    "<div style='font-size:44px;margin-bottom:14px'>%s</div>"
+                    "<h1 style='font-size:23px;margin:0 0 10px;color:#5df0ac'>%s</h1>"
+                    "<p style='color:#79a98f;margin:0'>%s</p>"
+                    "<p style='margin-top:26px'><a href='/' "
+                    "style='color:#5df0ac;text-decoration:none'>← 返回首页</a></p>"
+                    "</body>" % ("已暂停访问" if banned else "请求过于频繁",
+                                 "🚫" if banned else "⏳", text, tip)).encode("utf-8")
+            ctype = "text/html; charset=utf-8"
+
+        try:
+            self.send_response(429 if not banned else 403)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Retry-After", str(min(wait, 86400)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(body)
+            self.close_connection = True
+        except Exception:
+            pass
+
     # ---- 工具
     def _send(self, code, body, ctype):
         if isinstance(body, str):
@@ -1011,13 +1678,52 @@ class Handler(BaseHTTPRequestHandler):
         path = unquote(u.path)
         params = parse_qs(u.query)
 
+        # 连接数超限（DDoS 保护）
+        if not getattr(self, "_conn_ok", True):
+            self._err(503, "服务器繁忙，请稍后再试")
+            return
+
+        # 单 IP 限速
+        ip = self._client_ip()
+        is_page = path in PAGE_PATHS or path.startswith("/admin")
+        ok, wait = _rate_ok(ip, is_page)
+        if not ok:
+            self._too_many(wait, wait > 3600)
+            return
+
+        # 记录页面访问（静态资源与 API 不计）
+        if path in PAGE_PATHS:
+            try:
+                record_visit(ip, self.headers.get("User-Agent", ""), path)
+            except Exception:
+                pass
+
+        # 旧域名 → 新域名（old.gber.cc.cd:19129 走穿透还能到服务器，
+        # 而 biology.gber.cc.cd 已经直接走 Cloudflare，在 server 这边看不到）
+        try:
+            host = (self.headers.get("Host") or "").split(":")[0].strip().lower()
+        except Exception:
+            host = ""
+        if host == "old.gber.cc.cd":
+            loc = "https://biology.gber.cc.cd" + (self.path or "/")
+            self.send_response(302)
+            self.send_header("Location", loc)
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+
         try:
             if path.startswith("/api/"):
                 self.handle_api(path, params)
+            elif path in ("/admin", "/admin/", "/.admin", "/admin.html"):
+                self._send(200, admin_html(), "text/html; charset=utf-8")
             elif path == "/":
                 self._file(LANDING_HTML, "text/html; charset=utf-8")
             elif path in ("/changelog", "/changelog/", "/updates"):
                 self._file(CHANGELOG_HTML, "text/html; charset=utf-8")
+            elif path in ("/chat", "/chat/"):
+                self._file(CHAT_PAGE, "text/html; charset=utf-8")
             elif path in ("/app", "/app/", "/index.html"):
                 self._file(INDEX_HTML, "text/html; charset=utf-8")
             elif path == "/favicon.ico":
@@ -1031,7 +1737,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path.startswith("/static/"):
                 self.serve_static(path[len("/static/"):])
             else:
-                self._err(404, "未找到")
+                self._not_found()
         except BrokenPipeError:
             pass
         except Exception as e:
@@ -1040,6 +1746,65 @@ class Handler(BaseHTTPRequestHandler):
                 self._err(500, "服务器内部错误: %s" % e)
             except Exception:
                 pass
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        path = unquote(u.path)
+        body = b""
+        try:
+            ln = int(self.headers.get("Content-Length") or 0)
+            if ln:
+                body = self.rfile.read(min(ln, 4 * 1024 * 1024))
+        except Exception:
+            pass
+
+        ip = self._client_ip()
+        ok, wait = _rate_ok(ip, False)
+        if not ok:
+            self._too_many(wait, wait > 3600)
+            return
+
+        if path in ("/admin/clear", "/admin/clear/"):
+            try:
+                n = clear_visits()
+                self._json({"ok": True, "cleared": n})
+            except Exception as e:
+                self._err(500, "\u6e05\u7a7a\u5931\u8d25\uff1a%s" % e)
+            return
+
+        if path in ("/api/chat-upload", "/api/chat-upload/"):
+            try:
+                payload = json.loads(body.decode("utf-8") or "{}")
+            except Exception:
+                self._err(400, "\u8bf7\u6c42\u4f53\u4e0d\u662f\u5408\u6cd5 JSON")
+                return
+            try:
+                self._json(q_chat_upload(payload))
+            except PermissionError as e:
+                self._err(403, str(e))
+            except ValueError as e:
+                self._err(400, str(e))
+            except Exception as e:
+                self._err(500, "\u4e0a\u4f20\u5931\u8d25\uff1a%s" % e)
+            return
+
+        if path in ("/api/guestbook", "/api/guestbook/"):
+            try:
+                payload = json.loads(body.decode("utf-8") or "{}")
+            except Exception:
+                self._err(400, "\u8bf7\u6c42\u4f53\u4e0d\u662f\u5408\u6cd5 JSON")
+                return
+            try:
+                self._json(gb_add(payload.get("name"), payload.get("text"), ip))
+            except ValueError as e:
+                self._err(400, str(e))
+            except RuntimeError as e:
+                self._err(429, str(e))
+            except Exception as e:
+                self._err(500, "\u7559\u8a00\u5931\u8d25\uff1a%s" % e)
+            return
+
+        self._err(404, "\u672a\u627e\u5230")
 
     def serve_static(self, rel):
         # 防目录穿越
@@ -1054,6 +1819,15 @@ class Handler(BaseHTTPRequestHandler):
         self._file(full)
 
     def handle_api(self, path, params):
+        if path in ("/api/chat", "/api/chat/"):
+            meta = (params.get("meta", [""])[0] or "") in ("1", "true", "yes")
+            self._json(q_chat(meta))
+            return
+
+        if path in ("/api/guestbook", "/api/guestbook/"):
+            self._json(q_guestbook())
+            return
+
         if not db_ready():
             self._err(503, "索引尚未构建，请先在服务器上运行 build_index.py")
             return
@@ -1197,7 +1971,29 @@ class Handler(BaseHTTPRequestHandler):
                 self._err(502, "翻译失败：%s" % e)
             return
 
-        self._err(404, "未知接口")
+        self._not_found()
+
+    def _not_found(self):
+        """非 API 路径返回风格统一的 404 页面，API 仍返回 JSON"""
+        path = urlparse(self.path).path
+        if path.startswith("/api/"):
+            self._err(404, "未知接口")
+            return
+        try:
+            with open(NOT_FOUND_HTML, "rb") as f:
+                body = f.read()
+        except Exception:
+            self._err(404, "未找到")
+            return
+        self.send_response(404)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except Exception:
+            pass
 
     def _stream_ai(self, node_id):
         """SSE 风格的分块流式输出（chunked）"""
@@ -1270,6 +2066,7 @@ def main():
         except Exception as e:
             print(" [警告] 索引读取失败：%r" % (e,))
     print(" 监听地址 : http://%s:%d" % (args.host, args.port))
+    print(" 管理面板 : http://%s:%d/admin  （访客统计）" % (args.host, args.port))
 
     # 打印本机可访问地址，方便同局域网使用
     try:
@@ -1281,6 +2078,21 @@ def main():
         pass
     print("-" * 60)
     print(" 按 Ctrl+C 停止服务")
+
+    # 后台：定期把访客缓冲落库 + 清理限速表
+    def _bg():
+        while True:
+            time.sleep(30)
+            try:
+                flush_visits()
+                _gc_rate_table()
+            except Exception:
+                pass
+
+    threading.Thread(target=_bg, daemon=True).start()
+
+    # 恢复未到期的封禁
+    _load_bans()
 
     try:
         httpd = Server((args.host, args.port), Handler)
